@@ -8,6 +8,7 @@
 import Foundation
 import CommonNetworkingKit
 import FoundationKit
+import UIComponentsKit
 import AuthKit
 import AuthKitUI
 import AuthKitSupabase
@@ -29,7 +30,7 @@ final class AppDI {
 
     private lazy var reachability: ReachabilityService = ReachabilityServiceImpl()
     private lazy var imageCache: ImageCache = DefaultImageCache.shared
-    private lazy var imageFetcher: any ImageDataFetching = ImageDataFetcher()
+    private lazy var imageDataLoader: any ImageDataLoading = DefaultImageDataLoading()
     private lazy var clock: any AppClock = SystemClock()
     private lazy var mainQueue: any MainQueueDispatching = MainQueueDispatcher()
     private lazy var logger: any AppLogger = UnifiedLogger(subsystem: "com.mytv.app", category: "lifecycle")
@@ -119,8 +120,8 @@ final class AppDI {
         imageCache
     }
 
-    func getImageDataFetcher() -> any ImageDataFetching {
-        imageFetcher
+    func getImageDataLoader() -> any ImageDataLoading {
+        imageDataLoader
     }
 
     func getClock() -> any AppClock {

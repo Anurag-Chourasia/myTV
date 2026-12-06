@@ -9,13 +9,12 @@ import UIComponentsKit
 //  Created by Anurag Chourasia on 23/01/26.
 //
 
-
 import SwiftUI
 
 struct AboutView: View {
 
     // MARK: - ViewModel
-    @StateObject private var viewModel: AboutViewModel
+    @StateObject var viewModel: AboutViewModel
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.scenePhase) private var scenePhase
 
@@ -89,22 +88,5 @@ struct AboutView: View {
         }
         .navigationTitle(viewModel.navigationTitle)
         .navigationBarTitleDisplayMode(.inline)
-    }
-}
-
-private extension AboutView {
-    var profileLabels: DeveloperProfileLabels {
-        var labels = DeveloperProfileLabels()
-        labels.appInformation = viewModel.appInfoTitle
-        labels.version = viewModel.appVersionPrefix
-        labels.disclaimer = viewModel.disclaimerTitle
-        labels.social = viewModel.socialTitle
-        labels.readMore = String(\MyTVStrings.readMore)
-        labels.showLess = String(\MyTVStrings.showLess)
-        labels.linkHint = String(\MyTVStrings.a11yOpenLinkHint)
-        labels.errorTitle = viewModel.invalidLinkAlertTitle
-        labels.errorMessage = viewModel.invalidLinkAlertMessage
-        labels.okay = viewModel.invalidLinkAlertOk
-        return labels
     }
 }

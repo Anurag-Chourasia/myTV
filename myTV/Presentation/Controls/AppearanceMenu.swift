@@ -1,5 +1,5 @@
 //
-//  AppAppearance.swift
+//  AppearanceMenu.swift
 //  myTV
 //
 //  Created by Anurag Chourasia on 23/01/26.
@@ -12,8 +12,18 @@ import UIComponentsKit
 
 struct ScreenTools: ViewModifier {
     @State private var developerPresented = false
-    var haptics: HapticService = AppDI.shared.getHaptics()
-    var makeAboutViewModel: () -> AboutViewModel = { AppDI.shared.makeAboutViewModel() }
+    var haptics: HapticService
+    var makeAboutViewModel: () -> AboutViewModel
+
+    init(
+        haptics: HapticService = HapticServiceImpl(),
+        makeAboutViewModel: @escaping () -> AboutViewModel = {
+            AboutViewModel(reachability: ReachabilityServiceImpl(), haptics: HapticServiceImpl())
+        }
+    ) {
+        self.haptics = haptics
+        self.makeAboutViewModel = makeAboutViewModel
+    }
 
     func body(content: Content) -> some View {
         content
@@ -52,13 +62,15 @@ struct ScreenTools: ViewModifier {
 
 extension View {
     func screenTools(
-        haptics: HapticService? = nil,
-        makeAboutViewModel: (() -> AboutViewModel)? = nil
+        haptics: HapticService = HapticServiceImpl(),
+        makeAboutViewModel: @escaping () -> AboutViewModel = {
+            AboutViewModel(reachability: ReachabilityServiceImpl(), haptics: HapticServiceImpl())
+        }
     ) -> some View {
         modifier(
             ScreenTools(
-                haptics: haptics ?? AppDI.shared.getHaptics(),
-                makeAboutViewModel: makeAboutViewModel ?? { AppDI.shared.makeAboutViewModel() }
+                haptics: haptics,
+                makeAboutViewModel: makeAboutViewModel
             )
         )
     }

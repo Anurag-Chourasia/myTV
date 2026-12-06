@@ -9,11 +9,12 @@ with tempfile.TemporaryDirectory(prefix='mytv-playback-') as temp:
     source.mkdir(parents=True)
     for relative in [
         'Presentation/Screens/StreamList/StreamListViewModel.swift',
+        'Presentation/Screens/StreamList/StreamListViewModel+Playback.swift',
+        'Presentation/Screens/StreamList/StreamListViewModel+Lifecycle.swift',
         'Domain/Entities/Stream.swift', 'Domain/Entities/Channel.swift',
         'Domain/UseCases/FetchStreamsForChannelUseCase.swift',
         'Domain/Repositories/ChannelRepository.swift',
-        'Data/UseCases/DefaultFetchStreamsForChannelUseCase.swift',
-        'Core/Reachibility/ReachabilityService.swift', 'Core/Haptic/HapticService.swift'
+        'Domain/Services/ReachabilityService.swift', 'Domain/Services/Haptic/HapticService.swift'
     ]:
         original = root / 'myTV' / relative
         # HapticService only declares platform-independent enums/protocols.

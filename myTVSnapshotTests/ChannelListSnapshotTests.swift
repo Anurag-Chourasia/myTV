@@ -13,6 +13,9 @@ final class ChannelListSnapshotTests: XCTestCase {
         try await super.setUp()
         defaultsSuite = "myTV.Snapshots.ChannelList.\(UUID().uuidString)"
         defaults = try XCTUnwrap(UserDefaults(suiteName: defaultsSuite))
+        for key in ["channelGrouping", "sectionSort", "channelSort", "channelLayout"] {
+            UserDefaults.standard.removeObject(forKey: key)
+        }
         UserDefaults.standard.set("stub", forKey: "developer.source")
         UserDefaults.standard.set("success", forKey: "developer.scenario")
     }
@@ -20,8 +23,9 @@ final class ChannelListSnapshotTests: XCTestCase {
     override func tearDown() async throws {
         if let defaultsSuite { defaults?.removePersistentDomain(forName: defaultsSuite) }
         defaults = nil
-        UserDefaults.standard.removeObject(forKey: "developer.source")
-        UserDefaults.standard.removeObject(forKey: "developer.scenario")
+        for key in ["developer.source", "developer.scenario", "channelGrouping", "sectionSort", "channelSort", "channelLayout"] {
+            UserDefaults.standard.removeObject(forKey: key)
+        }
         try await super.tearDown()
     }
 
@@ -44,7 +48,8 @@ final class ChannelListSnapshotTests: XCTestCase {
         SnapshotAssert.assertVariants(
             of: view,
             on: .iPhone11,
-            named: "catalog"
+            named: "catalog",
+            file: #filePath
         )
     }
 
@@ -63,7 +68,8 @@ final class ChannelListSnapshotTests: XCTestCase {
         SnapshotAssert.assertVariants(
             of: view,
             on: .iPhone11,
-            named: "catalog-empty"
+            named: "catalog-empty",
+            file: #filePath
         )
     }
 
@@ -82,7 +88,8 @@ final class ChannelListSnapshotTests: XCTestCase {
         SnapshotAssert.assertVariants(
             of: view,
             on: .iPhone11,
-            named: "catalog-offline"
+            named: "catalog-offline",
+            file: #filePath
         )
     }
 
@@ -101,7 +108,8 @@ final class ChannelListSnapshotTests: XCTestCase {
         SnapshotAssert.assertVariants(
             of: view,
             on: .iPhoneDuo,
-            named: "catalog"
+            named: "catalog",
+            file: #filePath
         )
     }
 
@@ -120,7 +128,8 @@ final class ChannelListSnapshotTests: XCTestCase {
         SnapshotAssert.assertVariants(
             of: view,
             on: .iPhoneDuo,
-            named: "catalog-empty"
+            named: "catalog-empty",
+            file: #filePath
         )
     }
 
@@ -139,7 +148,8 @@ final class ChannelListSnapshotTests: XCTestCase {
         SnapshotAssert.assertVariants(
             of: view,
             on: .iPhoneDuo,
-            named: "catalog-offline"
+            named: "catalog-offline",
+            file: #filePath
         )
     }
 
@@ -158,7 +168,8 @@ final class ChannelListSnapshotTests: XCTestCase {
         SnapshotAssert.assertVariants(
             of: view,
             on: .iPad,
-            named: "catalog"
+            named: "catalog",
+            file: #filePath
         )
     }
 
@@ -177,7 +188,8 @@ final class ChannelListSnapshotTests: XCTestCase {
         SnapshotAssert.assertVariants(
             of: view,
             on: .iPad,
-            named: "catalog-empty"
+            named: "catalog-empty",
+            file: #filePath
         )
     }
 
@@ -196,7 +208,8 @@ final class ChannelListSnapshotTests: XCTestCase {
         SnapshotAssert.assertVariants(
             of: view,
             on: .iPad,
-            named: "catalog-offline"
+            named: "catalog-offline",
+            file: #filePath
         )
     }
 }

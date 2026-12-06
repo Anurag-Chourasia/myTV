@@ -8,7 +8,7 @@
 
 import SwiftUI
 import Combine
-import CommonNetworkingKit
+import UIComponentsKit
 
 @MainActor
 final class ImageLoader: ObservableObject {
@@ -24,16 +24,16 @@ final class ImageLoader: ObservableObject {
 
     private let url: URL?
     private let cache: ImageCache
-    private let fetcher: any ImageDataFetching
+    private let fetcher: any ImageDataLoading
 
     init(
         url: URL?,
         cache: ImageCache? = nil,
-        fetcher: (any ImageDataFetching)? = nil
+        fetcher: (any ImageDataLoading)? = nil
     ) {
         self.url = url
         self.cache = cache ?? DefaultImageCache.shared
-        self.fetcher = fetcher ?? AppDI.shared.getImageDataFetcher()
+        self.fetcher = fetcher ?? DefaultImageDataLoading()
     }
 
     init(
@@ -43,7 +43,7 @@ final class ImageLoader: ObservableObject {
     ) {
         self.url = url
         self.cache = cache ?? DefaultImageCache.shared
-        self.fetcher = ImageDataFetcher(session: session)
+        self.fetcher = DefaultImageDataLoading(session: session)
     }
 
     func load() async {
@@ -62,7 +62,7 @@ final class ImageLoader: ObservableObject {
         state = .loading
 
         do {
-            let data = try await fetcher.fetchData(for: url)
+            let data = try await fetcher.loadImageData(from: url)
 
             if Task.isCancelled { return }
 

@@ -1,4 +1,3 @@
-import DesignTokensKit
 //
 //  MultiSelectView.swift
 //  myTV
@@ -7,13 +6,13 @@ import DesignTokensKit
 //
 
 import SwiftUI
+import DesignTokensKit
 import LocalizationKit
+import UIComponentsKit
 
 struct MultiSelectView: View {
-
-    @Binding var committedSelection: Set<String>
+    @Binding private var committedSelection: Set<String>
     @StateObject private var viewModel: MultiSelectViewModel
-
     @Environment(\.dismiss) private var dismiss
 
     init(
@@ -23,10 +22,9 @@ struct MultiSelectView: View {
         allowsMultipleSelection: Bool = true,
         labelForOption: @escaping (String) -> String = { $0 },
         sortKeyForOption: @escaping (String) -> String = { $0 },
-        haptics: HapticService? = nil
+        haptics: HapticService = HapticServiceImpl()
     ) {
         self._committedSelection = selection
-        let resolvedHaptics = haptics ?? AppDI.shared.getHaptics()
         _viewModel = StateObject(
             wrappedValue: MultiSelectViewModel(
                 title: title,
@@ -35,32 +33,29 @@ struct MultiSelectView: View {
                 allowsMultipleSelection: allowsMultipleSelection,
                 labelForOption: labelForOption,
                 sortKeyForOption: sortKeyForOption,
-                haptics: resolvedHaptics
+                haptics: haptics
             )
         )
     }
 
     var body: some View {
         List {
-
             Section {
                 Button(String(\CommonStrings.clear), role: .destructive) { viewModel.clear() }
                     .disabled(viewModel.draftSelection.isEmpty)
             }
 
-            // MARK: - Selected Section (Top)
             if !viewModel.selectedOptions.isEmpty {
                 Section(viewModel.selectedSectionTitle) {
                     ForEach(viewModel.selectedOptions, id: \.self) { option in
-                        row(option)
+                        MultiSelectRowView(viewModel: viewModel, option: option)
                     }
                 }
             }
 
-            // MARK: - All Options
             Section(viewModel.allSectionTitle) {
                 ForEach(viewModel.unselectedOptions, id: \.self) { option in
-                    row(option)
+                    MultiSelectRowView(viewModel: viewModel, option: option)
                 }
             }
         }
@@ -83,45 +78,6 @@ struct MultiSelectView: View {
                 .disabled(!viewModel.canApply)
                 .accessibilityLabel(Text(viewModel.applyButtonTitle))
             }
-        }
-    }
-}
-
-private extension MultiSelectView {
-    // MARK: - Row
-
-    func row(_ option: String) -> some View {
-        Button {
-            viewModel.toggle(option)
-        } label: {
-            HStack {
-                Text(viewModel.labelForOption(option))
-                Spacer()
-                selectionIndicator(isSelected: viewModel.isSelected(option))
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(Text(viewModel.labelForOption(option)))
-        .accessibilityValue(
-            viewModel.isSelected(option) ? Text(\.a11ySelected) : Text("")
-        )
-    }
-
-    // MARK: - Indicator
-
-    @ViewBuilder
-    func selectionIndicator(isSelected: Bool) -> some View {
-        if viewModel.allowsMultipleSelection {
-            if isSelected {
-                Image(\.checkmarkCircleFill)
-                    .foregroundColor(\.primary)
-                    .accessibilityHidden(true)
-            }
-        } else {
-            Image(isSelected ? \.largecircleFillCircle : \.circle)
-                .foregroundColor(isSelected ? \.primary : \.secondary)
-                .accessibilityHidden(true)
         }
     }
 }

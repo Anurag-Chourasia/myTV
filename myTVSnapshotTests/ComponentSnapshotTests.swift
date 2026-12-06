@@ -47,7 +47,8 @@ final class ComponentSnapshotTests: XCTestCase {
         SnapshotAssert.assertVariants(
             of: view,
             on: .iPhone11,
-            named: "empty-state"
+            named: "empty-state",
+            file: #filePath
         )
     }
 
@@ -67,7 +68,8 @@ final class ComponentSnapshotTests: XCTestCase {
         SnapshotAssert.assertVariants(
             of: view,
             on: .iPhone11,
-            named: "error-state"
+            named: "error-state",
+            file: #filePath
         )
     }
 
@@ -83,7 +85,8 @@ final class ComponentSnapshotTests: XCTestCase {
         SnapshotAssert.assertVariants(
             of: view,
             on: .iPhone11,
-            named: "loading-state"
+            named: "loading-state",
+            file: #filePath
         )
     }
 
@@ -101,7 +104,8 @@ final class ComponentSnapshotTests: XCTestCase {
         SnapshotAssert.assertVariants(
             of: view,
             on: .iPhone11,
-            named: "offline-banner"
+            named: "offline-banner",
+            file: #filePath
         )
     }
 
@@ -120,7 +124,8 @@ final class ComponentSnapshotTests: XCTestCase {
         SnapshotAssert.assertVariants(
             of: view,
             on: .iPhone11,
-            named: "about-screen"
+            named: "about-screen",
+            file: #filePath
         )
     }
 
@@ -151,7 +156,8 @@ final class ComponentSnapshotTests: XCTestCase {
         SnapshotAssert.assertVariants(
             of: view,
             on: .iPhone11,
-            named: "channel-row"
+            named: "channel-row",
+            file: #filePath
         )
     }
 
@@ -183,7 +189,8 @@ final class ComponentSnapshotTests: XCTestCase {
         SnapshotAssert.assertVariants(
             of: view,
             on: .iPhone11,
-            named: "channel-grid"
+            named: "channel-grid",
+            file: #filePath
         )
     }
 
@@ -199,7 +206,8 @@ final class ComponentSnapshotTests: XCTestCase {
         SnapshotAssert.assertVariants(
             of: view,
             on: .iPhone11,
-            named: "skeleton-loading"
+            named: "skeleton-loading",
+            file: #filePath
         )
     }
 
@@ -218,7 +226,8 @@ final class ComponentSnapshotTests: XCTestCase {
         SnapshotAssert.assertVariants(
             of: view,
             on: .iPhone11,
-            named: "stream-list"
+            named: "stream-list",
+            file: #filePath
         )
     }
 
@@ -240,7 +249,8 @@ final class ComponentSnapshotTests: XCTestCase {
         SnapshotAssert.assertVariants(
             of: StickyBarContainer(),
             on: .iPhone11,
-            named: "channel-sticky-bar"
+            named: "channel-sticky-bar",
+            file: #filePath
         )
     }
 
@@ -263,7 +273,8 @@ final class ComponentSnapshotTests: XCTestCase {
         SnapshotAssert.assertVariants(
             of: view,
             on: .iPhone11,
-            named: "layout-switch-menu"
+            named: "layout-switch-menu",
+            file: #filePath
         )
     }
 
@@ -291,7 +302,8 @@ final class ComponentSnapshotTests: XCTestCase {
             of: MultiSelectContainer(),
             on: .iPhone11,
             named: "multi-select-filter",
-            precision: 0.95
+            precision: 0.95,
+            file: #filePath
         )
     }
 
@@ -308,7 +320,8 @@ final class ComponentSnapshotTests: XCTestCase {
         SnapshotAssert.assertVariants(
             of: view,
             on: .iPhone11,
-            named: "appearance-menu"
+            named: "appearance-menu",
+            file: #filePath
         )
     }
 
@@ -325,7 +338,8 @@ final class ComponentSnapshotTests: XCTestCase {
         SnapshotAssert.assertVariants(
             of: view,
             on: .iPhone11,
-            named: "channel-section-header"
+            named: "channel-section-header",
+            file: #filePath
         )
     }
 
@@ -345,7 +359,8 @@ final class ComponentSnapshotTests: XCTestCase {
         SnapshotAssert.assertVariants(
             of: view,
             on: .iPhone11,
-            named: "favorite-button"
+            named: "favorite-button",
+            file: #filePath
         )
     }
 
@@ -365,7 +380,8 @@ final class ComponentSnapshotTests: XCTestCase {
         SnapshotAssert.assertVariants(
             of: view,
             on: .iPhone11,
-            named: "channel-logo"
+            named: "channel-logo",
+            file: #filePath
         )
     }
 
@@ -388,7 +404,8 @@ final class ComponentSnapshotTests: XCTestCase {
         SnapshotAssert.assertVariants(
             of: view,
             on: .iPhone11,
-            named: "developer-settings"
+            named: "developer-settings",
+            file: #filePath
         )
     }
 }
