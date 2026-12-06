@@ -7,8 +7,11 @@
 
 import Foundation
 import FoundationKit
+import os
 
 final class ChannelDiskCache: ChannelCache {
+
+    private static let signposter = OSSignposter(subsystem: "com.mytv.cache", category: "DiskCache")
 
     private let fileURL: URL
     private let byteFormatter: any ByteCountFormatting
@@ -48,6 +51,8 @@ final class ChannelDiskCache: ChannelCache {
     }
 
     func save(_ channels: [ChannelDTO]) {
+        let state = Self.signposter.beginInterval("save")
+        defer { Self.signposter.endInterval("save", state) }
         do {
             let data = try JSONEncoder().encode(channels)
             try data.write(to: fileURL, options: [.atomic])
@@ -57,6 +62,8 @@ final class ChannelDiskCache: ChannelCache {
     }
 
     func load() -> [ChannelDTO]? {
+        let state = Self.signposter.beginInterval("load")
+        defer { Self.signposter.endInterval("load", state) }
         do {
             let data = try Data(contentsOf: fileURL)
             return try JSONDecoder().decode([ChannelDTO].self, from: data)

@@ -7,8 +7,11 @@
 
 
 import Foundation
+import os
 
 final class ChannelRepositoryImpl: ChannelRepository {
+
+    private static let signposter = OSSignposter(subsystem: "com.mytv.app", category: "Repository")
 
     private let api: IPTVAPIService
     private let cache: ChannelCache
@@ -20,6 +23,8 @@ final class ChannelRepositoryImpl: ChannelRepository {
 
     // MARK: - Channels (cached)
     func fetchChannels() async throws -> [Channel] {
+        let signpost = Self.signposter.beginInterval("fetchChannels")
+        defer { Self.signposter.endInterval("fetchChannels", signpost) }
         do {
             async let channelsDTO = api.fetchChannels()
             async let logosDTO = api.fetchLogos()

@@ -6,6 +6,7 @@
 //
 
 import Foundation
+import os
 
 struct M3UChannel {
     let name: String
@@ -15,7 +16,11 @@ struct M3UChannel {
 
 final class M3UParser {
 
+    private static let signposter = OSSignposter(subsystem: "com.mytv.parser", category: "M3UParser")
+
     func parse(_ data: Data) -> [M3UChannel] {
+        let state = Self.signposter.beginInterval("parse")
+        defer { Self.signposter.endInterval("parse", state) }
         guard let text = String(data: data, encoding: .utf8) else { return [] }
 
         var result: [M3UChannel] = []

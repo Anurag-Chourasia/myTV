@@ -67,4 +67,35 @@ final class PerformanceTests: XCTestCase {
             XCTAssertEqual(loaded.count, 500)
         }
     }
+
+    func testChannelFilterAndGroupingThroughput() {
+        let useCase = DefaultFilterChannelsUseCase()
+        let channels = (0..<1000).map { index in
+            Channel(
+                id: "chan-\(index)",
+                name: "Channel \(index)",
+                country: index.isMultiple(of: 2) ? "US" : "GB",
+                categories: [index.isMultiple(of: 3) ? "news" : "sports"],
+                isNSFW: false,
+                logoURL: nil,
+                hasStreams: !index.isMultiple(of: 5)
+            )
+        }
+
+        measure {
+            let grouped = useCase.execute(
+                channels: channels,
+                query: "Channel",
+                categories: [],
+                countries: [],
+                scope: .all,
+                favorites: [],
+                hideUnavailableStreams: true,
+                grouping: .category,
+                sectionSort: .ascending,
+                channelSort: .ascending
+            )
+            XCTAssertEqual(grouped.count, 2)
+        }
+    }
 }
