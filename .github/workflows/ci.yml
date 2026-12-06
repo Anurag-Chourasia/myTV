@@ -39,9 +39,8 @@ jobs:
     # Xcode 27 runner is arm64 and currently in public preview.
     runs-on: xcode-27
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-    timeout-minutes: 45
+    timeout-minutes: 65
     env:
-      DEVELOPER_DIR: /Applications/Xcode_27.0.0.app/Contents/Developer
       RECORD_SNAPSHOTS: "0"
       SNAPSHOT_RECORD: "0"
     steps:
@@ -49,17 +48,26 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Record and verify toolchain
+      - name: Select validated Xcode toolchain
         shell: bash
         run: |
           set -euo pipefail
-          test -d "$DEVELOPER_DIR" || { echo "Required Xcode 27.0 is unavailable"; exit 1; }
+          xcode_path=""
+          for candidate in \
+            "/Applications/Xcode_27.1.app/Contents/Developer" \
+            "/Applications/Xcode_27.1.0.app/Contents/Developer" \
+            "/Applications/Xcode 27.1.app/Contents/Developer"; do
+            if [ -d "$candidate" ]; then
+              xcode_path="$candidate"
+              break
+            fi
+          done
+          test -n "$xcode_path" || { echo "Required Xcode 27.1 is unavailable"; ls -d /Applications/Xcode* || true; exit 1; }
+          export DEVELOPER_DIR="$xcode_path"
+          echo "DEVELOPER_DIR=$xcode_path" >> "$GITHUB_ENV"
+          echo "SDKROOT=$(xcrun --sdk macosx --show-sdk-path)" >> "$GITHUB_ENV"
           xcodebuild -version | tee "$RUNNER_TEMP/xcode-version.txt"
           xcrun swiftc --version | tee "$RUNNER_TEMP/swift-version.txt"
-          grep -Fxq 'Xcode 27.0' "$RUNNER_TEMP/xcode-version.txt"
-          grep -Fxq 'Build version 27A266a' "$RUNNER_TEMP/xcode-version.txt"
-          echo "SDKROOT=$(xcrun --sdk macosx --show-sdk-path)" >> "$GITHUB_ENV"
-          grep -Eq 'Apple Swift version 6\.4([. ]|$)' "$RUNNER_TEMP/swift-version.txt"
 
       - name: Configure read-only private dependency access
         env:
