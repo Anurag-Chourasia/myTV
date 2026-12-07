@@ -1,9 +1,9 @@
 # ADR 002: Social Login Distribution Readiness & Guideline 4.8 Compliance
 
-**Date**: 2 November 2026  
-**Status**: Accepted  
-**Scope**: `AuthKit`, `myTV`, `ShowBook`, `Motivation Daily`  
-**Milestone**: M4 Identity and Privacy (Ticket IOS-18)  
+**Date**: 2 November 2026
+**Status**: Accepted
+**Scope**: `AuthKit`, `myTV`, `ShowBook`, `Motivation Daily`
+**Milestone**: M4 Identity and Privacy (Ticket IOS-18)
 **App Store Review Guideline Reference**: Guideline 4.8 ("Sign in with Apple") & Guideline 5.1.1(v)
 
 ---
@@ -80,7 +80,7 @@ The following exact deep-link callback URLs are registered in Supabase and match
 1. **myTV**:
    - Scheme: `mytv-auth`
    - Callback URL: `mytv-auth://auth/callback`
-   - Bundle Identifier: `com.anuragchourasia.myTV`
+   - Target Bundle Identifier (`project.pbxproj`): `com.anurag.myTV` (`AUTH_PROVIDERS = google,github`, `AUTHKIT_ENABLED = false` in [`myTV/Info.plist`](../myTV/Info.plist))
 2. **ShowBook**:
    - Scheme: `showbook-auth`
    - Callback URL: `showbook-auth://auth/callback`
@@ -109,3 +109,8 @@ url.scheme?.lowercased() == callbackURL.scheme?.lowercased()
 Automated coverage in `AuthenticationLifecycleTests`:
 - `testSocialLoginDistributionReadinessAndProviderAudiences()` validates bundle configuration, scheme registration, callback URL allowlist compliance, and multi-provider state handling.
 - `testDisabledProviderGracefulDegradation()` verifies that attempting an unconfigured provider (e.g. Apple) catches the backend error, exposes a recoverable message to the user, and keeps the session unauthenticated without crash or corrupt state.
+
+## Related Docs
+- [`Docs/AuthIntegration.md`](AuthIntegration.md)
+- [`Docs/ADR_003_Backend_Environments_and_Cross_User_Authorization.md`](ADR_003_Backend_Environments_and_Cross_User_Authorization.md)
+- [`Docs/ReleaseCandidate.md`](ReleaseCandidate.md)
