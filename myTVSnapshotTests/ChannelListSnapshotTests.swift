@@ -8,9 +8,11 @@ final class ChannelListSnapshotTests: XCTestCase {
 
     private var defaults: UserDefaults!
     private var defaultsSuite: String!
+    private var appearanceState: SnapshotTestAppearance.State?
 
     override func setUp() async throws {
         try await super.setUp()
+        appearanceState = SnapshotTestAppearance.enforceLightAppearance()
         defaultsSuite = "myTV.Snapshots.ChannelList.\(UUID().uuidString)"
         defaults = try XCTUnwrap(UserDefaults(suiteName: defaultsSuite))
         for key in ["channelGrouping", "sectionSort", "channelSort", "channelLayout"] {
@@ -26,6 +28,8 @@ final class ChannelListSnapshotTests: XCTestCase {
         for key in ["developer.source", "developer.scenario", "channelGrouping", "sectionSort", "channelSort", "channelLayout"] {
             UserDefaults.standard.removeObject(forKey: key)
         }
+        SnapshotTestAppearance.restore(appearanceState)
+        appearanceState = nil
         try await super.tearDown()
     }
 

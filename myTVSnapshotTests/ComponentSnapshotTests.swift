@@ -8,6 +8,19 @@ import SnapshotTestKit
 @MainActor
 final class ComponentSnapshotTests: XCTestCase {
 
+    private var appearanceState: SnapshotTestAppearance.State?
+
+    override func setUp() async throws {
+        try await super.setUp()
+        appearanceState = SnapshotTestAppearance.enforceLightAppearance()
+    }
+
+    override func tearDown() async throws {
+        SnapshotTestAppearance.restore(appearanceState)
+        appearanceState = nil
+        try await super.tearDown()
+    }
+
     func testActualDynamicTypeVariants() async throws {
         let runtime = ProcessInfo.processInfo.operatingSystemVersion
         XCTAssertEqual(runtime.majorVersion, 27)
