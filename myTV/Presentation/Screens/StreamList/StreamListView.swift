@@ -1,4 +1,3 @@
-import DesignTokensKit
 //
 //  StreamListView.swift
 //  myTV
@@ -6,8 +5,8 @@ import DesignTokensKit
 //  Created by Anurag Chourasia on 23/01/26.
 //
 
-
 import SwiftUI
+import DesignTokensKit
 import LocalizationKit
 import UIComponentsKit
 internal import AVFoundation
@@ -38,7 +37,7 @@ struct StreamListView: View {
             if viewModel.showOfflineBanner && !viewModel.streams.isEmpty {
                 OfflineBanner(viewModel: viewModel.offlineBannerViewModel)
             }
-            streamBody
+            StreamListContentView(viewModel: viewModel, channelId: channelId)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .navigationTitle(channelName)
@@ -49,9 +48,7 @@ struct StreamListView: View {
         }
         .sheet(
             isPresented: $viewModel.isPresentingPlayer,
-            onDismiss: {
-                viewModel.dismissPlayer()
-            }
+            onDismiss: { viewModel.dismissPlayer() }
         ) {
             if let player = viewModel.player {
                 NavigationStack {
@@ -79,101 +76,6 @@ struct StreamListView: View {
             Button(viewModel.okButtonTitle, role: .cancel) {}
         } message: {
             Text(viewModel.playbackError ?? "")
-        }
-    }
-}
-
-private extension StreamListView {
-
-    @ViewBuilder
-    var streamBody: some View {
-        switch viewModel.state {
-
-        case .loading:
-            SkeletonListView()
-
-        case .error(let message):
-            if viewModel.showOfflineBanner {
-                EmptyStateMessageView(
-                    symbol: \.wifiSlash,
-                    title: String(\CommonStrings.offline),
-                    message: String(\CommonStrings.offlineMessage)
-                ) {
-                    Button(String(\CommonStrings.retry)) {
-                        Task { await viewModel.reload(channelId: channelId) }
-                    }
-                }
-                .padding(.all, \.sixteen)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .accessibilityElement(children: .combine)
-            } else {
-                ErrorView(viewModel: .generic, message: message) {
-                    Task {
-                        await viewModel.reload(channelId: channelId)
-                    }
-                }
-            }
-
-        case .empty:
-            if viewModel.showOfflineBanner {
-                EmptyStateMessageView(
-                    symbol: \.wifiSlash,
-                    title: String(\CommonStrings.offline),
-                    message: String(\CommonStrings.offlineMessage)
-                ) {
-                    Button(String(\CommonStrings.retry)) {
-                        Task { await viewModel.reload(channelId: channelId) }
-                    }
-                }
-                .padding(.all, \.sixteen)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .accessibilityElement(children: .combine)
-            } else {
-                EmptyStateMessageView(
-                    symbol: \.antennaRadiowavesLeftAndRightSlash,
-                    title: viewModel.emptyStateTitle,
-                    message: viewModel.emptyStateMessage
-                )
-                .padding(.all, \.sixteen)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .accessibilityElement(children: .combine)
-            }
-
-        case .loaded:
-            streamList
-        }
-    }
-
-    var streamList: some View {
-        List(viewModel.streams) { stream in
-            Button {
-                viewModel.playWithFallback(
-                    startingFrom: stream,
-                    allStreams: viewModel.streams
-                )
-            } label: {
-                VStack(alignment: .leading, spacing: \.four) {
-                    Text(stream.title)
-                    if let quality = stream.quality {
-                        Text(quality)
-                            .font(\.caption)
-                            .foregroundColor(\.secondary)
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .disabled(viewModel.isPreparingPlayback)
-            .accessibilityHint(\.a11yStreamPlayHint)
-            .accessibilityLabel(Text(stream.title))
-            .accessibilityValue(Text(stream.quality ?? ""))
-            .listRowBackground(Color.clear)
-        }
-        .scrollContentBackground(.hidden)
-        .background(\.background)
-        .refreshable {
-            await viewModel.reload(channelId: channelId)
         }
     }
 }

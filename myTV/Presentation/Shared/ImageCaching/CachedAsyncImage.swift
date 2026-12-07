@@ -7,7 +7,7 @@
 
 
 import SwiftUI
-import CommonNetworkingKit
+import UIComponentsKit
 
 struct CachedAsyncImage<Placeholder: View>: View {
 
@@ -17,7 +17,7 @@ struct CachedAsyncImage<Placeholder: View>: View {
     init(
         url: URL?,
         cache: ImageCache? = nil,
-        fetcher: (any ImageDataFetching)? = nil,
+        fetcher: (any ImageDataLoading)? = nil,
         @ViewBuilder placeholder: () -> Placeholder
     ) {
         _loader = StateObject(

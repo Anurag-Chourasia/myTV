@@ -1,12 +1,12 @@
 import XCTest
 import UIKit
-import CommonNetworkingKit
+import UIComponentsKit
 @testable import myTV
 
-private struct MockImageDataFetcher: ImageDataFetching {
+private struct MockImageDataFetcher: ImageDataLoading {
     let result: Result<Data, Error>
 
-    func fetchData(for url: URL) async throws -> Data {
+    func loadImageData(from url: URL) async throws -> Data {
         try result.get()
     }
 }

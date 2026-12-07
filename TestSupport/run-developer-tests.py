@@ -11,7 +11,7 @@ with tempfile.TemporaryDirectory(prefix="mytv-developer-") as directory:
     tests = package / "Tests/RuntimeTests"
     source.mkdir(parents=True)
     tests.mkdir(parents=True)
-    for relative in ["Developer/AppRuntime.swift", "Core/Extensions/Bundle+AppInfo.swift",
+    for relative in ["Developer/AppRuntime.swift", "Presentation/Shared/Bundle+AppInfo.swift",
                      "Domain/Entities/Channel.swift", "Domain/Entities/Stream.swift",
                      "Domain/Repositories/ChannelRepository.swift"]:
         shutil.copy2(root / "myTV" / relative, source / Path(relative).name)

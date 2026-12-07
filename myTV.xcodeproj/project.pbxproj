@@ -17,6 +17,7 @@
 		AF591FCD7F3E450094A8B49E /* SnapshotTestKit in Frameworks */ = {isa = PBXBuildFile; productRef = A35000000000000000000002 /* SnapshotTestKit */; };
 		CB0C4DD58EA2499B8EAF6566 /* AuthKitUI in Frameworks */ = {isa = PBXBuildFile; productRef = 2B17C08795EB4DEDA8B8A4F1 /* AuthKitUI */; };
 		EEEC20DB6D728F17ECF71C28 /* CommonNetworkingKit in Frameworks */ = {isa = PBXBuildFile; productRef = D9D4A9BB17E5690CE37C2044 /* CommonNetworkingKit */; };
+		H00100000000000000000003 /* HapticFeedbackKit in Frameworks */ = {isa = PBXBuildFile; productRef = H00100000000000000000002 /* HapticFeedbackKit */; };
 		M00800000000000000000001 /* AuthKitSupabase in Frameworks */ = {isa = PBXBuildFile; productRef = M00800000000000000000002 /* AuthKitSupabase */; };
 /* End PBXBuildFile section */
 
@@ -42,12 +43,17 @@
 		34D53F952F29029C0094915C /* README.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = README.md; sourceTree = "<group>"; };
 		82807C5A58ED01BABADC6C66 /* myTVSnapshotTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = myTVSnapshotTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		92807C5A58ED01BABADC6C66 /* myTVTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = myTVTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		670000000000000000000001 /* Config.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Config.xcconfig; sourceTree = "<group>"; };
+		670000000000000000000002 /* Secrets.xcconfig.template */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Secrets.xcconfig.template; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
 		345AC85E2F247AC8006D4440 /* Exceptions for "myTV" folder in "myTV" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
+				Configuration/Config.xcconfig,
+				Configuration/Secrets.xcconfig,
+				Configuration/Secrets.xcconfig.template,
 				Info.plist,
 			);
 			target = 34C031E22F23888E0029B9CC /* myTV */;
@@ -89,6 +95,7 @@
 				8A5187FC767F6661D17F70CA /* LocalizationKit in Frameworks */,
 				0A8B23D262DECF5890969BEE /* DesignTokensKit in Frameworks */,
 				252265A75B52A0C960CB4B51 /* UIComponentsKit in Frameworks */,
+				H00100000000000000000003 /* HapticFeedbackKit in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -114,10 +121,20 @@
 			isa = PBXGroup;
 			children = (
 				34D53F952F29029C0094915C /* README.md */,
+				670000000000000000000003 /* Configuration */,
 				34C031E52F23888E0029B9CC /* myTV */,
 				34C031E42F23888E0029B9CC /* Products */,
 				34CAC52E308F4F14002CE209 /* Recovered References */,
 			);
+			sourceTree = "<group>";
+		};
+		670000000000000000000003 /* Configuration */ = {
+			isa = PBXGroup;
+			children = (
+				670000000000000000000001 /* Config.xcconfig */,
+				670000000000000000000002 /* Secrets.xcconfig.template */,
+			);
+			path = myTV/Configuration;
 			sourceTree = "<group>";
 		};
 		34C031E42F23888E0029B9CC /* Products */ = {
@@ -193,6 +210,7 @@
 				4369C1F27BA5812F32EAA569 /* LocalizationKit */,
 				C30463340B480FD3F0AA4EAC /* DesignTokensKit */,
 				1D2587FDA8AB45F9B7227334 /* UIComponentsKit */,
+				H00100000000000000000002 /* HapticFeedbackKit */,
 			);
 			productName = myTV;
 			productReference = 34C031E32F23888E0029B9CC /* myTV.app */;
@@ -254,6 +272,7 @@
 				75FE587815F6BDF36A2BF064 /* XCRemoteSwiftPackageReference "LocalizationKit" */,
 				FF1CD3F59CA7E3C48429248C /* XCRemoteSwiftPackageReference "DesignTokensKit" */,
 				50ED332846C85C80EDC0293F /* XCRemoteSwiftPackageReference "UIComponentsKit" */,
+				H00100000000000000000001 /* XCRemoteSwiftPackageReference "HapticFeedbackKit" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 34C031E42F23888E0029B9CC /* Products */;
@@ -471,6 +490,7 @@
 		};
 		34C031EF2F23888F0029B9CC /* Debug */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = 670000000000000000000001 /* Config.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
@@ -521,6 +541,7 @@
 		};
 		34C031F02F23888F0029B9CC /* Release */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = 670000000000000000000001 /* Config.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
@@ -685,7 +706,7 @@
 			repositoryURL = "https://github.com/Anurag-Chourasia/AuthKit.git";
 			requirement = {
 				kind = exactVersion;
-				version = 0.24.0;
+				version = 0.27.1;
 			};
 		};
 		50ED332846C85C80EDC0293F /* XCRemoteSwiftPackageReference "UIComponentsKit" */ = {
@@ -701,7 +722,7 @@
 			repositoryURL = "https://github.com/Anurag-Chourasia/LocalizationKit.git";
 			requirement = {
 				kind = exactVersion;
-				version = 0.11.0;
+				version = 0.12.0;
 			};
 		};
 		92828F164BE284EE6D7434F8 /* XCRemoteSwiftPackageReference "CommonNetworking" */ = {
@@ -717,7 +738,7 @@
 			repositoryURL = "https://github.com/Anurag-Chourasia/DeveloperProfileKit.git";
 			requirement = {
 				kind = exactVersion;
-				version = 1.5.0;
+				version = 1.6.1;
 			};
 		};
 		A35000000000000000000001 /* XCRemoteSwiftPackageReference "SnapshotTestKit" */ = {
@@ -742,6 +763,14 @@
 			requirement = {
 				kind = exactVersion;
 				version = 1.27.0;
+			};
+		};
+		H00100000000000000000001 /* XCRemoteSwiftPackageReference "HapticFeedbackKit" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/Anurag-Chourasia/HapticFeedbackKit.git";
+			requirement = {
+				kind = exactVersion;
+				version = 2.0.0;
 			};
 		};
 /* End XCRemoteSwiftPackageReference section */
@@ -791,6 +820,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = 1F88B55BFD3049359741B46C /* XCRemoteSwiftPackageReference "AuthKit" */;
 			productName = AuthKit;
+		};
+		H00100000000000000000002 /* HapticFeedbackKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = H00100000000000000000001 /* XCRemoteSwiftPackageReference "HapticFeedbackKit" */;
+			productName = HapticFeedbackKit;
 		};
 		M00800000000000000000002 /* AuthKitSupabase */ = {
 			isa = XCSwiftPackageProductDependency;
