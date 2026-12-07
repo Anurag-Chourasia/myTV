@@ -1,243 +1,281 @@
-# myTV 📺
+# MyTV
 
-A modern, production-grade SwiftUI IPTV application focused on reactive catalog pipelines, clean domain boundaries, testable AVPlayer playback lifecycles, and explicit dependency injection.
+A SwiftUI iOS IPTV catalog and live stream player built with **Clean Architecture + MVVM**, Swift 6 strict concurrency,
+atomic offline catalog caching (`ADR_001`), race-safe `AVPlayer` fallback orchestration, and explicit root dependency
+injection (`AppDI`).
 
 ![Platform](https://img.shields.io/badge/Platform-iOS%2017.0%2B-blue)
-![Swift](https://img.shields.io/badge/Swift-5.9%20%2F%206.0-orange)
+![Swift](https://img.shields.io/badge/Swift-6-orange)
 ![Toolchain](https://img.shields.io/badge/Xcode-27.1-purple)
 ![CI](https://img.shields.io/badge/CI-Passing-brightgreen)
-![Release](https://img.shields.io/badge/Release-v1.0.0-blueviolet)
+![Release](https://img.shields.io/badge/Release-v1.0-blueviolet)
 ![License](https://img.shields.io/badge/License-MIT-lightgrey)
 
-Built by [Anurag Chourasia](https://github.com/Anurag-Chourasia), iOS Engineer. myTV browses public IPTV channel directories, applies reactive multi-criteria filtering and grouping, persists user favorites across relaunches, resolves stream candidates, and orchestrates live streaming through `AVPlayer`.
+MyTV browses public IPTV channel directories (`iptv-org`), applies reactive Combine filtering, multi-criteria sorting,
+and grouping (`name`, `country`, `category`), persists account-scoped favorites across relaunches, resolves live stream
+candidates into `AVPlayer`, and degrades gracefully when offline or rate-limited (`en`, `fr`, `ar` with RTL and Dynamic
+Type support).
 
 ---
 
-## 1. Executive Summary & Product Vision
+## 1. Quick Demo / Showcase Launch
 
-myTV serves as an advanced architectural reference for high-throughput media catalog applications. It demonstrates:
-- **Clean Domain Independence (IOS-73)**: Eliminates visual framework coupling from the core domain layer. `Channel` and associated domain entities are pure Swift/Foundation value types conforming to `Identifiable`, `Hashable`, and `Sendable`.
-- **Explicit Presentation Composition (IOS-74)**: Controls and sheets (`AppearanceMenu`, `MultiSelectView`, `AboutView`) receive their dependencies explicitly from parent composition boundaries, completely eliminating singleton access from presentation controls.
-- **Injected Image Transport & Lifecycle (IOS-75)**: `ImageLoader` accepts injected `URLSession` and `ImageCaching` instances with deterministic thread safety and test doubles, preventing unbounded memory growth.
-- **Validated AVPlayer Playback Lifecycle (IOS-76)**: Playback candidate resolution, item observation, status validation, and error recovery operate under strict thread safety with verified identity checks that prevent stale playback races.
+MyTV ships a dedicated **`myTV Showcase`** Xcode scheme
+(`myTV.xcodeproj/xcshareddata/xcschemes/myTV Showcase.xcscheme`) that launches directly into a credential-free offline
+fixture catalog without requiring network access, Supabase credentials, or manual setup.
+
+### Launch from Xcode
+1. Ensure submodules are initialized (`git submodule update --init --recursive`) and open `myTV.xcodeproj` in
+   **Xcode 27.1**.
+2. Select the **`myTV Showcase`** scheme and an **iPhone 11 (iOS 27.0)** simulator.
+3. Run (`Cmd+R`). The scheme passes `-Showcase`, which activates `AppRuntime.isShowcaseLaunch` in
+   [`myTV/Developer/AppRuntime.swift`](myTV/Developer/AppRuntime.swift), bypasses the debug launch settings screen in
+   [`myTV/App/TVLaunchView.swift`](myTV/App/TVLaunchView.swift), and mounts
+   [`ShowcaseBadgeView`](myTV/Developer/Components/ShowcaseBadgeView.swift).
+
+### Launch from Terminal (`iPhone 11`, `iOS 27.0`)
+```bash
+export DEVELOPER_DIR="/Applications/Xcode 27.1.app/Contents/Developer"
+
+# 1. Initialize offline developer fixtures in Submodules/AppStubData
+git submodule update --init --recursive
+
+# 2. Boot the pinned simulator and build the Showcase scheme
+#    (Copy Debug fixture resources build phase stages mytv-developer-catalog.json)
+xcrun simctl boot "iPhone 11" || true
+xcrun xcodebuild build \
+  -project myTV.xcodeproj \
+  -scheme "myTV Showcase" \
+  -destination "platform=iOS Simulator,name=iPhone 11,OS=27.0" \
+  -derivedDataPath /tmp/MyTVShowcaseDerived \
+  -onlyUsePackageVersionsFromResolvedFile \
+  -disableAutomaticPackageResolution \
+  -scmProvider system CODE_SIGNING_ALLOWED=NO
+
+# 3. Install and launch directly into Showcase mode
+xcrun simctl install "iPhone 11" \
+  /tmp/MyTVShowcaseDerived/Build/Products/Debug-iphonesimulator/myTV.app
+xcrun simctl launch "iPhone 11" com.anurag.myTV -Showcase
+```
+
+### What the Showcase Tour Covers
+- **Curated Channel Directory & Reactive Filters**: Search, group by `Name` / `Country` / `Category`, toggle
+  availability filtering, and switch between `List` and `Grid` layouts backed by `DeveloperStubRepository` and
+  `mytv-developer-catalog.json`.
+- **Stream Resolution & Playback Fallback**: Open a channel's [`StreamListView`](myTV/Presentation/Screens/StreamList/StreamListView.swift)
+  to inspect candidate streams and exercise `StreamListViewModel` playback lifecycle and `HapticFeedbackKit` feedback.
+- **Account-Scoped Favorites**: Toggle and persist favorite channels in `FavoriteChannelStore` (`favoriteChannelIDs.owners.v1`)
+  independently of catalog cache purges.
+- **Runtime Diagnostics (Debug-Only)**: Tap the Showcase banner (`ShowcaseBadgeView`) or shake the simulator to open
+  [`DeveloperSettingsView`](myTV/Developer/DeveloperSettingsView.swift) and switch scenarios (`showcase`, `success`,
+  `empty`, `offline`), inspect/purge `ChannelDiskCache`, toggle `AuthKit` or redacted HTTP logs, or switch appearance.
+
+> **Release Binary Stripping Guarantee**: All Showcase hooks, `DeveloperSettingsView`, `DeveloperStubRepository`,
+> `DeveloperFixtures`, and `developer.*` preference keys are compiled under `#if DEBUG` and verified absent from
+> Release builds by [`Scripts/check_release_fixtures.py`](Scripts/check_release_fixtures.py),
+> [`Scripts/verify-snapshot-boundary.py`](Scripts/verify-snapshot-boundary.py), and
+> [`Scripts/release-candidate.sh`](Scripts/release-candidate.sh).
 
 ---
 
-## 2. Architecture & Design Principles
+## 2. Architecture & Folder Structure
 
-myTV adheres to **Clean Architecture + MVVM** with a dedicated composition root (`AppDI`):
+MyTV enforces **Clean Architecture + MVVM** with unidirectional dependencies and a single composition root (`AppDI`):
 
 ```mermaid
 flowchart TD
-    App["myTVApp / TVLaunchView<br/>(App Entry Point)"] --> DI["AppDI Composition Root<br/>(Explicit Factory Wiring)"]
-    DI --> VM["ChannelListViewModel / StreamListViewModel<br/>(Presentation State Machines)"]
-    
-    subgraph PresentationLayer ["Presentation Layer (SwiftUI + Combine)"]
-        ChannelList["ChannelListView & Tiles<br/>(Grid / List Responsive Layouts)"]
-        StreamList["StreamListView & PlayerSheet<br/>(Candidate Resolution & AVPlayer)"]
-        Menus["AppearanceMenu & MultiSelectView<br/>(Explicit Injected State)"]
-        About["AboutView & ViewModel<br/>(Developer Credits Sheet)"]
-    end
-    
-    subgraph DomainLayer ["Domain Layer (Pure Foundation)"]
-        ChannelEntity["Channel Entity<br/>(Pure Swift, Sendable, Identifiable)"]
-        FetchChannels["FetchChannelsUseCase<br/>(Catalog Retrieval Contract)"]
-        FetchStreams["FetchStreamsForChannelUseCase<br/>(Stream Candidate Contract)"]
-        RepoContract["ChannelRepository Protocol<br/>(Domain Boundary)"]
-    end
-    
-    subgraph DataLayer ["Data & Infrastructure Layer"]
-        RepoImpl["ChannelRepositoryImpl<br/>(Concurrent Logo & Stream Joining)"]
-        FavoriteStore["FavoriteChannelStore<br/>(Stable ID Persistence in UserDefaults)"]
-        ImagePipeline["ImageLoader & CachedAsyncImage<br/>(Injected URLSession & Memory Cache)"]
-        NetworkService["IPTVAPIService<br/>(HTTP Transport Adapter)"]
+    App["myTVApp / TVLaunchView<br/>(App Entry & Launch Gate)"] --> DI["AppDI<br/>(Explicit Composition Root)"]
+    DI --> Pres["Presentation Layer<br/>(Screens, Components, Controls, ViewModels)"]
+
+    subgraph PresentationLayer ["Presentation Layer (myTV/Presentation/)"]
+        Screens["Screens: ChannelList, StreamList,<br/>StreamPlayerView, AboutView"]
+        ViewModels["ViewModels: ChannelList, StreamList,<br/>About, MultiSelect, Appearance, State/Banner"]
+        Shared["Shared: HapticServiceImpl (HapticFeedbackKit),<br/>ImageLoader, DefaultImageCache, Display Helpers"]
     end
 
-    VM --> PresentationLayer
+    subgraph DomainLayer ["Domain Layer (myTV/Domain/)"]
+        Entities["Entities: Channel, Stream,<br/>Category, ChannelFilterOptions"]
+        UseCases["UseCases: FetchChannels, FetchStreamsForChannel,<br/>FilterChannels (+Helpers/+Grouping), ManageChannelCache"]
+        Protocols["Contracts: ChannelRepository, FavoriteChannelStoring,<br/>HapticService, ReachabilityService"]
+    end
+
+    subgraph DataLayer ["Data Layer (myTV/Data/)"]
+        Repos["Repositories: ChannelRepositoryImpl<br/>(Concurrent Fetch, Logo Ranking & Stale Fallback)"]
+        Net["Network: IPTVAPIServiceImpl, CommonNetworkingHTTPClient,<br/>M3UParser, ReachabilityServiceImpl, DTOs & Mappers"]
+        Cache["Cache & Stores: ChannelDiskCache (.atomic),<br/>FavoriteChannelStore (Owner-Scoped UserDefaults)"]
+    end
+
+    Pres --> PresentationLayer
     PresentationLayer --> DomainLayer
-    VM --> DomainLayer
-    DomainLayer --> DataLayer
+    Repos --> Protocols
+    Net --> Protocols
     DataLayer --> DomainLayer
 ```
 
-### Layer Breakdown:
-1. **Presentation Layer (`myTV/Presentation/`)**:
-   - Built with SwiftUI and Combine.
-   - `ChannelListViewModel`: Employs a unified Combine pipeline combining search text, country/category filters, availability toggles, and section sorting into a single reactive output stream.
-   - `StreamListViewModel`: Manages candidate stream indexing, AVPlayer item preparation, and automatic fallback sequencing.
-2. **Domain Layer (`myTV/Domain/`)**:
-   - `Domain/Entities/Channel.swift`: Pure Foundation entity; zero imports of SwiftUI or UIKit.
-   - `Domain/UseCases/`: Isolated protocol contracts (`FetchChannelsUseCase`, `FetchStreamsForChannelUseCase`) defining business operations.
-   - `Domain/Repositories/`: `ChannelRepository` protocol defining data contracts.
-3. **Data Layer (`myTV/Data/`)**:
-   - `ChannelRepositoryImpl`: Coordinates concurrent directory downloads, logo matching, and channel stream availability checks.
-   - `FavoriteChannelStore`: Persists favorite channel IDs independently of downloaded directory caches.
-4. **Composition Root (`myTV/App/AppDI.swift`)**:
-   - Factory and dependency container that wires repositories, use cases, and image services into presentation models.
+### Live Source Layout
+- **`myTV/App/`**: Entry point (`myTVApp.swift`), launch & `#if DEBUG` Showcase/Auth gate (`TVLaunchView.swift`), and
+  explicit composition root (`AppDI.swift`).
+- **`myTV/Domain/`**: Pure Foundation business contracts (`Entities/`, `Repositories/`, `Services/`, `UseCases/`). Zero
+  `SwiftUI` or `UIKit` imports.
+- **`myTV/Data/`**: Concrete implementations (`Repositories/ChannelRepositoryImpl.swift`, `Cache/ChannelDiskCache.swift`,
+  `Cache/FavoriteChannelStore.swift`, `Mappers/`, `Network/` with `CommonNetworkingHTTPClient`, `IPTVAPIService`,
+  `M3UParser`, `ReachabilityServiceImpl`, and DTOs).
+- **`myTV/Presentation/`**: Decomposed SwiftUI screens (`Screens/ChannelList/`, `Screens/StreamList/`,
+  `Screens/StreamPlayerView/`, `Screens/AboutView/`), atomic components (`Components/`, `Controls/`), `@MainActor`
+  ViewModels, and shared UI adapters (`Shared/Haptic/HapticServiceImpl.swift`, `Shared/ImageCaching/`). Uses Swift
+  KeyPath syntax (`\.property`) for `DesignTokensKit` and `LocalizationKit`.
+- **`myTV/Developer/`**: `#if DEBUG`-isolated runtime overrides (`AppRuntime.swift`, `DeveloperStubRepository`),
+  `DeveloperSettingsView.swift`, and decomposed subviews under `myTV/Developer/Components/`.
+- **`myTV/Configuration/`**: Build-time Supabase configuration (`Config.xcconfig`, `Secrets.xcconfig.template`, gitignored
+  `Secrets.xcconfig`) resolved into [`myTV/Info.plist`](myTV/Info.plist) via `$(SUPABASE_URL)` and
+  `$(SUPABASE_PUBLISHABLE_KEY)`.
 
 ---
 
 ## 3. Shared SPM Package Integration
 
-myTV integrates 8 shared Swift Packages:
+MyTV pins **9 remote Swift Packages** in [`Scripts/dependencies.json`](Scripts/dependencies.json) (17 total resolved
+entries including transitive dependencies in `Package.resolved`) plus the `Submodules/AppStubData` test/debug fixture
+submodule — **10 shared SPMs** in total:
 
-| Package | Integration Role | Host Ingestion Seam |
-|---|---|---|
-| **DesignTokensKit** (`v1.22.3`) | Brand palette (`BrandPalette.myTV`), spacing, typography, and SF Symbols. | `myTV/Presentation/Components/` |
-| **UIComponentsKit** (`v1.9.0`) | Composable `CatalogTile`, `StateMessage`, `TokenButtonStyle`, and layout menus. | `myTV/Presentation/Screens/ChannelList/` |
-| **AuthKit & AuthKitUI** (`v0.8.0`) | Authentication state machine, profile sheet, and `AccountToolbarItem`. | `myTV/App/myTVApp.swift` |
-| **FoundationKit** (`v0.2.0`) | System time abstractions and unified OS logging. | `myTV/Core/` |
-| **LocalisationKit** (`v0.8.1`) | Localized channel categories, player state notices, and error alerts. | Throughout all ViewModels and Views |
-| **CommonNetworkingKit** (`v2.0.0`) | Deterministic HTTP transport layer and redacting network logging. | `myTV/Data/Network/Services/IPTVAPIService.swift` |
-| **DeveloperProfileKit** (`v1.2.0`) | In-app developer attribution and portfolio credits. | `myTV/Presentation/Screens/AboutView/` |
-| **AppStubData** (`v1.0.0`) | Static IPTV channel and stream directory fixtures (`mytv-developer-catalog.json`). | `myTV/Developer/AppRuntime.swift` |
-| **SnapshotTestingKit** (`v1.0.3`) | Visual regression testing against golden baseline references. | `myTVSnapshotTests/` |
+| Package | Pinned Version | Integration Role | Host Ingestion Seam |
+| :--- | :---: | :--- | :--- |
+| **`DesignTokensKit`** | `1.27.0` | Brand palette (`.myTV`), KeyPath spacing, typography, SF Symbols | `myTV/App/myTVApp.swift`, `myTV/Presentation/` |
+| **`UIComponentsKit`** | `1.13.0` | `ComponentTheme`, `CatalogTile`, `CatalogLayoutMenu`, `EmptyStateMessageView`, `LoadingOverlayView` | `myTV/App/myTVApp.swift`, `myTV/Presentation/` |
+| **`AuthKit`** (`AuthKit`, `AuthKitUI`, `AuthKitSupabase`) | `0.27.1` | `SessionManager`, `AppAuthGate`, `UserSettingsSheet`, `SupabaseBackendFactory` | `myTV/App/TVLaunchView.swift`, `myTV/App/AppDI.swift` |
+| **`FoundationKit`** | `0.3.0` | `UnifiedLogger`, `AppClock` / `SystemClock`, `MainQueueDispatcher`, `ByteCountFormatterFactory` | `myTV/App/AppDI.swift`, `myTV/Data/Cache/ChannelDiskCache.swift` |
+| **`LocalizationKit`** | `0.12.0` | KeyPath-driven `MyTVStrings` & `CommonStrings`, `LocalizationController` (`en`, `fr`, `ar`) | `myTV/App/TVLaunchView.swift`, `myTV/Presentation/` |
+| **`CommonNetworkingKit`** (`commonnetworking`) | `2.1.0` | `HTTPClient` transport, redacting `HTTPLogger`, `DefaultImageDataLoading` | `myTV/Data/Network/Client/HTTPClient.swift`, `AppDI.swift` |
+| **`DeveloperProfileKit`** | `1.6.1` | `DeveloperProfileView`, developer attribution, and portfolio links | `myTV/Presentation/Screens/AboutView/AboutView.swift` |
+| **`HapticFeedbackKit`** | `2.0.0` | Shared Swift 6 haptic generator backend wrapped with Reduce Motion & `AppRuntime` gating | `myTV/Presentation/Shared/Haptic/HapticServiceImpl.swift` |
+| **`SnapshotTestKit`** | `1.1.0` | Tri-mode visual regression baselines (`light`, `dark`, `accessibility`) | `myTVSnapshotTests/` *(test target only)* |
+| **`AppStubData`** | Submodule (`1.1.0`) | Offline catalog JSON (`mytv-developer-catalog.json`) | `Scripts/copy-developer-fixtures.sh` *(Debug/Test only)* |
 
 ---
 
 ## 4. Scripts, Tooling & Automation Catalog
 
-All developer scripts and test runners are organized under `Scripts/` and `TestSupport/`:
+All developer scripts, verification guards, and test runners live under `Scripts/` and `TestSupport/`:
 
-| Script | Purpose & Rationale | Local Execution Command |
-|---|---|---|
-| `Scripts/bootstrap.sh` | Verifies submodule gitlinks, resolves exact pins, and builds Debug simulator binary. | `bash Scripts/bootstrap.sh` |
-| `Scripts/check_design_tokens.py` | Scans all application Swift files verifying zero raw color literals or unregistered icons. | `python3 Scripts/check_design_tokens.py` |
-| `Scripts/check_release_fixtures.py` | Validates that debug catalogs and test stubs are stripped from Release targets. | `python3 Scripts/check_release_fixtures.py` |
-| `Scripts/test-fast.sh` | Executes Fast test lane (unit tests, adapter verification, use case logic). | `bash Scripts/test-fast.sh` |
-| `Scripts/test-smoke.sh` | Executes UI Smoke test lane for critical user journeys (Catalog -> Stream -> Player). | `bash Scripts/test-smoke.sh` |
-| `Scripts/test-snapshots.sh` | Runs pixel-by-pixel visual regression suite against pinned iPhone 11 simulator. | `bash Scripts/test-snapshots.sh` |
-| `Scripts/verify-snapshot-baselines.py` | Enforces golden image baseline presence and blocks CI recording overrides. | `python3 Scripts/verify-snapshot-baselines.py` |
-| `Scripts/verify-snapshot-boundary.py` | Guarantees snapshot test symbols are excluded from production binaries. | `bash Scripts/verify-snapshot-boundary.py` |
-| `TestSupport/run-playback-tests.py` | Standalone runner validating AVPlayer item status callbacks and candidate advance logic. | `python3 TestSupport/run-playback-tests.py` |
-| `TestSupport/run-channel-availability-tests.py` | Validates tri-state stream availability evaluation (`true` / `false` / `unknown`). | `python3 TestSupport/run-channel-availability-tests.py` |
-| `TestSupport/run-favorites-tests.py` | Verifies favorite channel persistence across cold application relaunch cycles. | `python3 TestSupport/run-favorites-tests.py` |
-| `TestSupport/check-actor-boundary.sh` | Compiles a strict concurrency probe verifying DTO actor boundary isolation. | `bash TestSupport/check-actor-boundary.sh` |
+| Script | Purpose & Scope | Execution Command |
+| :--- | :--- | :--- |
+| `Scripts/bootstrap.sh` | Verifies submodules & pins, resolves packages from lockfile, builds Debug simulator app | `bash Scripts/bootstrap.sh` |
+| `Scripts/lint.sh` | Runs pinned SwiftLint (`0.65.1`, `--strict`) across `129` Swift files | `bash Scripts/lint.sh` |
+| `Scripts/check_architecture_metrics.py` | Enforces file/type line budgets, `<= 120` char code lines, and zero trailing whitespace | `python3 Scripts/check_architecture_metrics.py --strict` |
+| `Scripts/check_design_tokens.py` | Audits app source for raw colors, dimensions, spacing, opacity, or padding literals | `python3 Scripts/check_design_tokens.py` |
+| `Scripts/verify_pins.py` | Validates exact versions and commit SHAs between `dependencies.json` and `Package.resolved` | `python3 Scripts/verify_pins.py` |
+| `Scripts/verify-submodules.py` | Verifies `Submodules/AppStubData` matches its pinned commit | `python3 Scripts/verify-submodules.py` |
+| `Scripts/verify-snapshot-boundary.py` | Enforces test-only `SnapshotTestKit` linkage (and Release binary exclusion when passed binary) | `python3 Scripts/verify-snapshot-boundary.py` |
+| `Scripts/check_release_fixtures.py` | Confirms `DeveloperFixtures`, `mytv-developer-catalog.json`, and `DeveloperStubRepository` are absent from Release | `python3 Scripts/check_release_fixtures.py <binary>` |
+| `Scripts/check_coverage.py` | Computes `xccov` Domain/Data (`>= 85%`) & ViewModel (`>= 80%`) coverage from `.xcresult` | `python3 Scripts/check_coverage.py <xcresult> --governance` |
+| `Scripts/test-fast.sh` | Runs pin/token/fixture/adapter checks + fast XCTest unit suite + coverage gate | `bash Scripts/test-fast.sh` |
+| `Scripts/test-smoke.sh` | Runs UI smoke suite (`CompleteJourneyTests`, `AccessibilityJourneyTests`, `LocalizationAndRTLJourneyTests`) | `bash Scripts/test-smoke.sh` |
+| `Scripts/test-snapshots.sh` | Runs tri-mode visual regression suite on pinned `iPhone 11 (iOS 27.0)` | `bash Scripts/test-snapshots.sh` |
+| `Scripts/test-performance.sh` | Runs `PerformanceTests` throughput benchmarks on simulator | `bash Scripts/test-performance.sh` |
+| `Scripts/test-integration.sh` | Runs persistence, offline cache, playback race, availability, Auth/RLS & incident suites | `bash Scripts/test-integration.sh` |
+| `Scripts/test-all-lanes.sh` | Runs Fast, Integration, UI Smoke, and Performance lanes sequentially | `bash Scripts/test-all-lanes.sh` |
+| `Scripts/release-candidate.sh` | Executes full governance audit, unsigned Release build, boundary checks, and RC manifest export | `bash Scripts/release-candidate.sh` |
+| `Scripts/rehearse-rollback.sh` | Validates rollback target ref (`HEAD~1` or tag) inside a detached temporary `git worktree` | `bash Scripts/rehearse-rollback.sh HEAD~1` |
+| `TestSupport/run-*.py` & `check-actor-boundary.sh` | Standalone adapter, developer runtime, availability, favorites, playback & DTO actor-boundary probes | `python3 TestSupport/run-playback-tests.py` |
 
 ---
 
-## 5. Continuous Integration & Quality Gates
+## 5. Verified Quality Gates, Test Lanes & Baselines
 
-The GitHub Actions CI pipeline (`.github/workflows/ci.yml`) enforces multi-tiered verification on every PR and push:
+All lanes are verified on `platform=iOS Simulator,name=iPhone 11,OS=27.0` using **Xcode 27.1**:
 
+| Lane / Gate | Command | Observed Result | Threshold / Budget |
+| :--- | :--- | :--- | :--- |
+| **SwiftLint (Strict)** | `bash Scripts/lint.sh` | **0 violations, 0 serious** (`129` files) | 0 errors, 0 warnings (`0.65.1`) |
+| **Architecture Sizing** | `python3 Scripts/check_architecture_metrics.py --strict` | **0 violations** | Views `<= 100`, Components `<= 70`, VMs `<= 200`, UseCases `<= 50` |
+| **Design Tokens** | `python3 Scripts/check_design_tokens.py` | **0 violations** | 100% KeyPath token compliance |
+| **Pins & Submodules** | `python3 Scripts/verify_pins.py && python3 Scripts/verify-submodules.py` | **Pass** (`17` pins) | Exact SHA match with `Scripts/dependencies.json` |
+| **Fast Lane** | `bash Scripts/test-fast.sh` | **69/69 passed** | Domain/Data **`88.39%`** (`>= 85%`), ViewModels **`85.19%`** (`>= 80%`) |
+| **UI Smoke Lane** | `bash Scripts/test-smoke.sh` | **12/12 passed** | End-to-end journey, accessibility, RTL flows |
+| **Snapshot Lane** | `bash Scripts/test-snapshots.sh` | **21/21 executed** (`6` device-skipped) | **78** component/screen baselines (+ **3** `iOS-27.0` dynamic-type PNGs) |
+| **Performance Lane** | `bash Scripts/test-performance.sh` | **4/4 passed** (`1.215s`) | `PerformanceTests` + `OSSignposter` intervals |
+| **Integration Lane** | `bash Scripts/test-integration.sh` | **46/46 passed** | Includes 4 `IncidentRehearsalTests`, caches, playback races & RLS |
+| **Release Candidate** | `bash Scripts/release-candidate.sh` | **8/8 RC gates passed** | Unsigned Simulator RC + `MyTV_RC_Manifest.json` |
+| **Rollback Rehearsal** | `bash Scripts/rehearse-rollback.sh HEAD~1` | **Pass** | Non-destructive detached worktree pin & token audit |
+
+### Continuous Integration (`.github/workflows/ci.yml`)
 ```mermaid
 flowchart LR
-    Toolchain["1. Toolchain & Lint<br/>(Xcode 27.1, SwiftLint Strict)"] --> Probes["2. Concurrency & Probes<br/>(DTO Boundary, Submodules)"]
-    Probes --> Playback["3. Playback & Fast Lane<br/>(AVPlayer Runner, Unit Tests)"]
-    Playback --> Smoke["4. UI Smoke & Snapshots<br/>(Simulator E2E & Golden Diffs)"]
-    Smoke --> Release["5. Release Sanitization<br/>(Fixture & Symbol Stripping)"]
+    Lint["1. SwiftLint Strict<br/>(0.65.1)"] --> Probes["2. Pins, Submodules<br/>Tokens & Probes"]
+    Probes --> Fast["3. Fast & Smoke Lanes<br/>(69 Fast / 12 Smoke)"]
+    Fast --> Snap["4. Snapshot Lane<br/>(21 Executed / 81 PNGs)"]
+    Snap --> Deep["5. Integration & Perf<br/>(46 Int / 4 Perf on main)"]
+    Deep --> Release["6. Release Sanitization<br/>(Boundary & Fixture Guards)"]
 ```
 
 ---
 
-## 6. Local Setup & Contribution Guide
+## 6. Performance, Release Candidate, Rollback & Incident Readiness
 
-### Prerequisites:
-- macOS Sonoma or Sequoia with **Xcode 27.1** installed (`/Applications/Xcode 27.1.app`).
-- Python 3.10+ installed and on `PATH`.
-- Pinned iPhone 11 Simulator installed.
+- **Performance Instrumentation & Baselines**: [`Docs/PerformanceBaselines.md`](Docs/PerformanceBaselines.md) documents
+  `OSSignposter` intervals (`com.mytv.app` / `Repository` -> `fetchChannels`, `com.mytv.cache` / `DiskCache` -> `save`,
+  `load`, `com.mytv.parser` / `M3UParser` -> `parse`) and the 4 simulator benchmarks in
+  [`myTVTests/PerformanceTests.swift`](myTVTests/PerformanceTests.swift).
+- **Release Candidate Pipeline**: [`Docs/ReleaseCandidate.md`](Docs/ReleaseCandidate.md) &
+  [`Scripts/release-candidate.sh`](Scripts/release-candidate.sh) build an unsigned `Release` simulator binary, enforce
+  [`Scripts/verify-snapshot-boundary.py`](Scripts/verify-snapshot-boundary.py) and
+  [`Scripts/check_release_fixtures.py`](Scripts/check_release_fixtures.py), verify `DeveloperSettingsView` /
+  `DeveloperStubRepository` symbol stripping and `Info.plist` macro expansion (`AUTHKIT_ENABLED = false`), and emit
+  `MyTV_RC_Manifest.json`.
+- **Non-Destructive Rollback Rehearsal**: [`Scripts/rehearse-rollback.sh`](Scripts/rehearse-rollback.sh) validates prior
+  commits or tags inside an isolated detached `git worktree` without mutating the active checkout.
+- **Incident Response Runbook**: [`Docs/Runbooks/IncidentRunbook.md`](Docs/Runbooks/IncidentRunbook.md) documents
+  privacy-safe `UnifiedLogger` / Debug-only `HTTPLogger` diagnostics and recovery procedures verified by
+  [`myTVTests/IncidentRehearsalTests.swift`](myTVTests/IncidentRehearsalTests.swift).
 
-### Step-by-Step Setup:
-```sh
-# 1. Clone repository
+> **Hardware & Credential Boundaries**: Physical-device Instruments profiling (real-device `Time Profiler`, thermal
+> state, energy/battery impact, and `MetricKit` field telemetry for `IOS-28`), Apple Distribution code signing,
+> provisioning profiles, App Store Connect / TestFlight external distribution (`IOS-29`, `IOS-30`), and Apple Developer
+> Sign in with Apple key provisioning (`ADR_002`) are **hardware/credential-blocked** in local/CI simulator environments
+> and documented explicitly in [`Docs/PerformanceBaselines.md`](Docs/PerformanceBaselines.md) and
+> [`Docs/ReleaseCandidate.md`](Docs/ReleaseCandidate.md).
+
+---
+
+## 7. Local Setup
+
+### Prerequisites
+- macOS with **Xcode 27.1** (`/Applications/Xcode 27.1.app/Contents/Developer`).
+- Python 3.10+ on `PATH`.
+- **iPhone 11** (`iOS 27.0`) Simulator runtime installed.
+
+### Setup & Verification Commands
+```bash
 git clone https://github.com/Anurag-Chourasia/myTV.git
 cd myTV
 
-# 2. Bootstrap dependencies and build Debug simulator binary
-DEVELOPER_DIR='/Applications/Xcode 27.1.app/Contents/Developer' bash Scripts/bootstrap.sh
+# Optional: copy template if supplying custom local Supabase overrides
+cp myTV/Configuration/Secrets.xcconfig.template myTV/Configuration/Secrets.xcconfig
 
-# 3. Run fast unit test suite and playback validation
-DEVELOPER_DIR='/Applications/Xcode 27.1.app/Contents/Developer' bash Scripts/test-fast.sh
-python3 TestSupport/run-playback-tests.py
-
-# 4. Run UI Smoke tests
-DEVELOPER_DIR='/Applications/Xcode 27.1.app/Contents/Developer' bash Scripts/test-smoke.sh
+export DEVELOPER_DIR="/Applications/Xcode 27.1.app/Contents/Developer"
+bash Scripts/bootstrap.sh
+bash Scripts/lint.sh
+python3 Scripts/check_architecture_metrics.py --strict
+bash Scripts/test-all-lanes.sh
 ```
 
 ---
 
-## 7. End-to-End Ecosystem Connectivity
+## 8. Engineering Documentation Index
 
-```mermaid
-graph TD
-    subgraph CoreServices ["Shared Core Services (SPMs)"]
-        FoundationKit["FoundationKit<br/>(System Clock, Unified Logging, Thread Safety)"]
-        LocalisationKit["LocalisationKit<br/>(Typed Strings, Pluralization, String Catalogs)"]
-        DesignTokensKit["DesignTokensKit<br/>(BrandPalettes, ColorTheme, Typography, Metrics, SF Symbols)"]
-        CommonNetworkingKit["CommonNetworkingKit<br/>(HTTPClient, URLSession, RequestBuilder, Interceptors)"]
-        AppStubData["AppStubData<br/>(Synthetic Fixtures, Offline Catalogs, Test Scenarios)"]
-    end
-
-    subgraph UIServices ["Shared Presentation & Auth (SPMs)"]
-        UIComponentsKit["UIComponentsKit<br/>(CatalogTile, SurfaceCard, StateMessage, Recipes)"]
-        AuthKit["AuthKit & AuthKitUI<br/>(SessionManager, AppAuthGate, AccountToolbarItem)"]
-        DeveloperProfileKit["DeveloperProfileKit<br/>(DeveloperProfileView, Runtime Overlays)"]
-        SnapshotTestingKit["SnapshotTestingKit<br/>(Subpixel Comparison, Golden Baseline Engine)"]
-    end
-
-    subgraph HostApps ["Host Applications"]
-        ShowBook["ShowBook<br/>(Book Discovery, Core Data Persistence, Open Library)"]
-        MyTV["myTV<br/>(IPTV Browser, AVPlayer Lifecycle, Directory Cache)"]
-        MotivationDaily["Motivation Daily<br/>(Card Feed, Quote Persistence, Image Export Studio)"]
-    end
-
-    subgraph QualityGates ["CI/CD Automation & Tooling"]
-        ArchitectureGuard["check_architecture.py<br/>(Boundary Enforcement, Zero Token Leakage)"]
-        SnapshotVerifier["verify-snapshot-baselines.py<br/>(Visual Regression Gate)"]
-        GHActions["GitHub Actions CI<br/>(Fast Lane, Smoke Lane, Release Build Verification)"]
-    end
-
-    %% Dependencies between Shared SPMs
-    DesignTokensKit --> UIComponentsKit
-    LocalisationKit --> UIComponentsKit
-    DesignTokensKit --> AuthKit
-    UIComponentsKit --> AuthKit
-    FoundationKit --> CommonNetworkingKit
-    DesignTokensKit --> DeveloperProfileKit
-    UIComponentsKit --> DeveloperProfileKit
-    LocalisationKit --> DeveloperProfileKit
-
-    %% Dependencies from Host Apps to Shared SPMs
-    DesignTokensKit --> ShowBook
-    UIComponentsKit --> ShowBook
-    AuthKit --> ShowBook
-    CommonNetworkingKit --> ShowBook
-    DeveloperProfileKit --> ShowBook
-    AppStubData --> ShowBook
-
-    DesignTokensKit --> MyTV
-    UIComponentsKit --> MyTV
-    AuthKit --> MyTV
-    CommonNetworkingKit --> MyTV
-    DeveloperProfileKit --> MyTV
-    AppStubData --> MyTV
-
-    DesignTokensKit --> MotivationDaily
-    UIComponentsKit --> MotivationDaily
-    AuthKit --> MotivationDaily
-    CommonNetworkingKit --> MotivationDaily
-    DeveloperProfileKit --> MotivationDaily
-    AppStubData --> MotivationDaily
-
-    %% Testing & Verification Linkage
-    SnapshotTestingKit -.-> ShowBook
-    SnapshotTestingKit -.-> MyTV
-    SnapshotTestingKit -.-> MotivationDaily
-
-    ArchitectureGuard --> HostApps
-    ArchitectureGuard --> CoreServices
-    ArchitectureGuard --> UIServices
-    SnapshotVerifier --> SnapshotTestingKit
-    GHActions --> HostApps
-    GHActions --> UIServices
-    GHActions --> CoreServices
-```
-
----
-
-## 8. Canonical Notion Dashboards & Governance Links
-
-- [iOS Portfolio — Engineering Tickets Dashboard](https://app.notion.com/p/c20d7f4b133b44499c8ac0b4d5f6249e?pvs=204)
-- [iOS Portfolio — Master Document](https://app.notion.com/p/40ffa5f855b98192ad2ede66a5d36fe7)
-- [Architecture Boundary Validator (`check_architecture.py`)](file:///Users/anuragchourasia/Desktop/Projects/UIComponentsKit/Scripts/check_architecture.py)
-- [Release & Gate Policy Documentation (`Docs/MASTER.md`)](file:///Users/anuragchourasia/Desktop/Projects/Docs/MASTER.md)
+- **Architecture & Audit**: [`ARCHITECTURE_AUDIT_REPORT.md`](ARCHITECTURE_AUDIT_REPORT.md) |
+  [`Docs/ComponentDesign.md`](Docs/ComponentDesign.md) | [`Docs/SwiftLint.md`](Docs/SwiftLint.md) |
+  [`Docs/TestLanes.md`](Docs/TestLanes.md) | [`Docs/ProductBrief.md`](Docs/ProductBrief.md)
+- **Architecture Decision Records (ADRs)**:
+  - [`Docs/ADR_001_Offline_Stale_Cache_Behavior.md`](Docs/ADR_001_Offline_Stale_Cache_Behavior.md)
+  - [`Docs/ADR_002_Social_Login_Distribution_Readiness.md`](Docs/ADR_002_Social_Login_Distribution_Readiness.md)
+  - [`Docs/ADR_003_Backend_Environments_and_Cross_User_Authorization.md`](Docs/ADR_003_Backend_Environments_and_Cross_User_Authorization.md)
+- **Engineering Case Studies**:
+  - [`Docs/CaseStudies/CaseStudy_01_CleanArchitecture_Sizing_and_HapticFeedbackKit.md`](Docs/CaseStudies/CaseStudy_01_CleanArchitecture_Sizing_and_HapticFeedbackKit.md)
+  - [`Docs/CaseStudies/CaseStudy_02_Offline_Playback_Lifecycle_and_Performance.md`](Docs/CaseStudies/CaseStudy_02_Offline_Playback_Lifecycle_and_Performance.md)
+  - [`Docs/CaseStudies/CaseStudy_03_Release_RC_Rollback_and_Incident_Readiness.md`](Docs/CaseStudies/CaseStudy_03_Release_RC_Rollback_and_Incident_Readiness.md)
+- **Identity, Privacy & Operations**: [`Docs/AuthIntegration.md`](Docs/AuthIntegration.md) |
+  [`Docs/AuthBranding.md`](Docs/AuthBranding.md) | [`Docs/PrivacyInventory.md`](Docs/PrivacyInventory.md) |
+  [`Docs/PerformanceBaselines.md`](Docs/PerformanceBaselines.md) |
+  [`Docs/ReleaseCandidate.md`](Docs/ReleaseCandidate.md) |
+  [`Docs/Runbooks/IncidentRunbook.md`](Docs/Runbooks/IncidentRunbook.md)

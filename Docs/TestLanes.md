@@ -1,6 +1,6 @@
 # MyTV Test Lanes & Execution Budgets
 
-Last updated: 3 November 2026  
+Last updated: 3 November 2026 *(see [`Docs/ReleaseCandidate.md`](ReleaseCandidate.md) and [`Docs/PerformanceBaselines.md`](PerformanceBaselines.md) for verified `iOS-110` counts, snapshot lane baselines, and `IncidentRehearsalTests` results)*
 Milestone: **M5 Test lanes** (Ticket IOS-22)
 
 ## 1. Overview & Lane Architecture

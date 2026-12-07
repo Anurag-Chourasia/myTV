@@ -33,18 +33,18 @@ MyTV delivers live IPTV streams categorized by region, country, and genre. Live 
 ```mermaid
 flowchart TD
     Start([App Launch]) --> CheckNetwork{Network Online?}
-    
+
     CheckNetwork -- Yes --> FetchAPI[Fetch Channels & Stream Availability from API]
     FetchAPI -- Success --> SaveCache[Save Catalog to Disk Cache]
     SaveCache --> RenderCatalog[Render Channel Grid/List with Live Indicators]
-    
+
     CheckNetwork -- No / Request Fails --> CheckDiskCache{Disk Cache Exists & Non-Empty?}
     CheckDiskCache -- Yes --> LoadStale[Load Stale Catalog from Disk Cache]
     LoadStale --> ShowOfflineBanner[Display Non-Intrusive Offline Banner]
     ShowOfflineBanner --> RenderStaleCatalog[Render Stale Channels + Preserved Favorites]
-    
+
     CheckDiskCache -- No --> RenderEmptyError[Display Error / Offline State with Retry Action]
-    
+
     RenderStaleCatalog --> SelectChannel[User Selects Channel]
     SelectChannel --> PlayStreamAttempt{Network Available for Stream?}
     PlayStreamAttempt -- No --> ShowStreamError[Show Offline Error Banner - Live Stream Cannot Be Cached]
@@ -54,3 +54,7 @@ flowchart TD
 ## Consequences
 - **Positive**: App launches reliably even with zero network connectivity. Users can browse existing channels and access their favorited station list.
 - **Negative / Trade-offs**: Live video playback requires active internet connectivity; users cannot play cached video offline. Cached channel listings may temporarily show decommissioned channels until internet connection resumes and a catalog refresh occurs.
+
+## Related Verification & Operational Docs
+- [`Docs/Runbooks/IncidentRunbook.md`](Runbooks/IncidentRunbook.md) (Playbooks A & B; verified in [`myTVTests/IncidentRehearsalTests.swift`](../myTVTests/IncidentRehearsalTests.swift) and [`myTVTests/OfflineAndStaleCacheTests.swift`](../myTVTests/OfflineAndStaleCacheTests.swift))
+- [`Docs/CaseStudies/CaseStudy_02_Offline_Playback_Lifecycle_and_Performance.md`](CaseStudies/CaseStudy_02_Offline_Playback_Lifecycle_and_Performance.md)

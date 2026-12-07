@@ -1,8 +1,8 @@
 # ADR 003: Backend Environment Separation, Row-Level Security, and Disaster Recovery
 
-**Date**: 3 November 2026  
-**Status**: Accepted  
-**Scope**: `AuthKit`, `myTV`, `ShowBook`, `Motivation Daily`  
+**Date**: 3 November 2026
+**Status**: Accepted
+**Scope**: `AuthKit`, `myTV`, `ShowBook`, `Motivation Daily`
 **Milestone**: M4 Identity and Privacy (Ticket IOS-19)
 
 ---
@@ -88,7 +88,7 @@ USING (auth.uid() = user_id);
 
 ### 3.2 Authorization Guardrails Tested
 
-Automated test suite [`myTVTests/BackendAuthorizationAndRLSTests.swift`](file:///Users/anuragchourasia/Desktop/Projects/MyTV/myTVTests/BackendAuthorizationAndRLSTests.swift) verifies:
+Automated test suite [`myTVTests/BackendAuthorizationAndRLSTests.swift`](../myTVTests/BackendAuthorizationAndRLSTests.swift) verifies:
 - **Read Isolation**: Querying records while authenticated as User B returns an empty set for records created by User A.
 - **Mutation Isolation**: Direct update attempts by User B targeting User A's `record_id` throw `permissionDenied`.
 - **Deletion Isolation**: Direct delete attempts by User B targeting User A's `record_id` throw `permissionDenied`.
@@ -125,7 +125,7 @@ When rotating client credentials (e.g. periodic security hygiene or key exposure
 1. **Backend Generation**: In the Supabase Dashboard (`Project Settings` > `API`), create a new API key pair.
 2. **Transition Window**: Supabase supports overlapping valid JWT signatures.
 3. **Client Staged Rollout**:
-   - Update `SUPABASE_PUBLISHABLE_KEY` in `myTV/Info.plist`, `ShowBook/Info.plist`, and `Motivation Daily/Info.plist`.
+   - Update `SUPABASE_PUBLISHABLE_KEY` in [`myTV/Configuration/Config.xcconfig`](../myTV/Configuration/Config.xcconfig) (or gitignored `Secrets.xcconfig` overrides resolved into [`myTV/Info.plist`](../myTV/Info.plist)) and matching configuration files in `ShowBook` and `Motivation Daily`.
    - Update `Scripts/dependencies.json` and publish an app update.
 4. **Deprecation**: Monitor telemetry; once legacy client traffic drops below threshold, revoke the deprecated key in the dashboard.
 
@@ -143,3 +143,7 @@ In the event of accidental data corruption or schema incident:
    - Execute failover to the restored database instance.
 4. **Client Recovery**:
    - Clients with stale sessions automatically refresh. If an account was created after the restore point, token refresh fails and the client cleanly returns to `.unauthenticated`, allowing standard sign-up or recovery.
+
+## Related Docs
+- [`Docs/Runbooks/IncidentRunbook.md`](Runbooks/IncidentRunbook.md) (Playbook C — Auth Session Revocation & [`myTVTests/IncidentRehearsalTests.swift`](../myTVTests/IncidentRehearsalTests.swift))
+- [`Docs/CaseStudies/CaseStudy_03_Release_RC_Rollback_and_Incident_Readiness.md`](CaseStudies/CaseStudy_03_Release_RC_Rollback_and_Incident_Readiness.md)
