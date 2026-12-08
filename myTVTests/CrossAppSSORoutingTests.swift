@@ -234,4 +234,102 @@ final class CrossAppSSORoutingTests: XCTestCase {
         XCTAssertNil(pendingSSO)
         XCTAssertEqual(openedExternal.count, 1)
     }
+
+    func testDismissesShowcaseSettingsSheetWhenAuthGateMountedOnSSOOrCallback() throws {
+        let config = try makeConfiguration()
+        let router = AppDeepLinkRouter(configuration: config)
+        let ssoRequest = try XCTUnwrap(
+            URL(string: "mytv://sso/authorize?caller=showbook&callback=showbook-auth://sso/callback&nonce=n4&state=s4")
+        )
+        let ssoCallback = try XCTUnwrap(
+            URL(string: "mytv-auth://sso/callback?nonce=n5&state=s5&source=showbook")
+        )
+
+        var showingLaunch = false
+        var showingSettingsSheet = true
+        var authEnabled = true
+        var pendingCallback: URL?
+        var pendingSSO: URL?
+        var openedExternal: [URL] = []
+
+        AppDeepLinkRouter.handle(
+            ssoRequest,
+            showingLaunchSettings: Binding(get: { showingLaunch }, set: { showingLaunch = $0 }),
+            showingSettingsSheet: Binding(get: { showingSettingsSheet }, set: { showingSettingsSheet = $0 }),
+            runtimeAuthenticationEnabled: true,
+            authenticationEnabled: Binding(get: { authEnabled }, set: { authEnabled = $0 }),
+            pendingCallbackURL: Binding(get: { pendingCallback }, set: { pendingCallback = $0 }),
+            pendingSSORequestURL: Binding(get: { pendingSSO }, set: { pendingSSO = $0 }),
+            openURL: { openedExternal.append($0) },
+            router: router
+        )
+        XCTAssertFalse(showingSettingsSheet)
+        XCTAssertNil(pendingCallback)
+        XCTAssertNil(pendingSSO)
+        XCTAssertTrue(openedExternal.isEmpty)
+
+        showingSettingsSheet = true
+        AppDeepLinkRouter.handle(
+            ssoCallback,
+            showingLaunchSettings: Binding(get: { showingLaunch }, set: { showingLaunch = $0 }),
+            showingSettingsSheet: Binding(get: { showingSettingsSheet }, set: { showingSettingsSheet = $0 }),
+            runtimeAuthenticationEnabled: true,
+            authenticationEnabled: Binding(get: { authEnabled }, set: { authEnabled = $0 }),
+            pendingCallbackURL: Binding(get: { pendingCallback }, set: { pendingCallback = $0 }),
+            pendingSSORequestURL: Binding(get: { pendingSSO }, set: { pendingSSO = $0 }),
+            openURL: { openedExternal.append($0) },
+            router: router
+        )
+        XCTAssertFalse(showingSettingsSheet)
+        XCTAssertNil(pendingCallback)
+        XCTAssertNil(pendingSSO)
+        XCTAssertTrue(openedExternal.isEmpty)
+    }
+
+    func testChannelListShouldDismissSheetOnlyForSSORequestsWithSessionManager() throws {
+        let config = try makeConfiguration()
+        let router = AppDeepLinkRouter(configuration: config)
+        let ssoRequest = try XCTUnwrap(
+            URL(string: "mytv://sso/authorize?caller=showbook&callback=showbook-auth://sso/callback&nonce=n6&state=s6")
+        )
+        let ssoCallback = try XCTUnwrap(
+            URL(string: "mytv-auth://sso/callback?nonce=n6&state=s6&source=showbook")
+        )
+
+        XCTAssertTrue(
+            ChannelListView.shouldDismissSheet(for: ssoRequest, hasSessionManager: true, router: router)
+        )
+        XCTAssertFalse(
+            ChannelListView.shouldDismissSheet(for: ssoRequest, hasSessionManager: false, router: router)
+        )
+        XCTAssertFalse(
+            ChannelListView.shouldDismissSheet(for: ssoCallback, hasSessionManager: true, router: router)
+        )
+    }
+
+    func testApplyDeveloperSettingsKeepsConfigurationIDUnlessAuthOrScenarioChanged() {
+        var authEnabled = true
+        var stubScenario: String? = "showcase"
+        let initialID = UUID()
+        var configurationID = initialID
+
+        AppDeepLinkRouter.applyDeveloperSettingsIfChanged(
+            authenticationEnabled: Binding(get: { authEnabled }, set: { authEnabled = $0 }),
+            stubScenario: Binding(get: { stubScenario }, set: { stubScenario = $0 }),
+            configurationID: Binding(get: { configurationID }, set: { configurationID = $0 }),
+            runtimeAuthenticationEnabled: true,
+            runtimeStubScenario: "showcase"
+        )
+        XCTAssertEqual(configurationID, initialID)
+
+        AppDeepLinkRouter.applyDeveloperSettingsIfChanged(
+            authenticationEnabled: Binding(get: { authEnabled }, set: { authEnabled = $0 }),
+            stubScenario: Binding(get: { stubScenario }, set: { stubScenario = $0 }),
+            configurationID: Binding(get: { configurationID }, set: { configurationID = $0 }),
+            runtimeAuthenticationEnabled: false,
+            runtimeStubScenario: "showcase"
+        )
+        XCTAssertFalse(authEnabled)
+        XCTAssertNotEqual(configurationID, initialID)
+    }
 }

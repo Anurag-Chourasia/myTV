@@ -13,13 +13,11 @@ import AuthKitUI
 import UIComponentsKit
 
 struct ChannelListView: View {
-
     enum ActiveSheet: Identifiable {
         case about
         case userSettings
         var id: Int { hashValue }
     }
-
     @StateObject private var viewModel: ChannelListViewModel
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.scenePhase) private var scenePhase
@@ -28,11 +26,8 @@ struct ChannelListView: View {
     @State private var activeSheet: ActiveSheet?
     private let makeStreamListViewModel: () -> StreamListViewModel
     private let makeAboutViewModel: () -> AboutViewModel
-
     init(
-        viewModel: ChannelListViewModel,
-        user: AuthUser? = nil,
-        sessionManager: SessionManager? = nil,
+        viewModel: ChannelListViewModel, user: AuthUser? = nil, sessionManager: SessionManager? = nil,
         makeStreamListViewModel: @escaping () -> StreamListViewModel = Self.defaultStreamListViewModel,
         makeAboutViewModel: @escaping () -> AboutViewModel = Self.defaultAboutViewModel
     ) {
@@ -42,7 +37,6 @@ struct ChannelListView: View {
         self.makeStreamListViewModel = makeStreamListViewModel
         self.makeAboutViewModel = makeAboutViewModel
     }
-
     var body: some View {
         NavigationStack {
             VStack(spacing: \.zero) {
@@ -50,10 +44,7 @@ struct ChannelListView: View {
                     OfflineBanner(viewModel: viewModel.offlineBannerViewModel)
                 }
                 ChannelStickyBar(
-                    scope: Binding(
-                        get: { viewModel.channelScope },
-                        set: { viewModel.setScope($0) }
-                    )
+                    scope: Binding(get: { viewModel.channelScope }, set: { viewModel.setScope($0) })
                 )
                 ChannelListContentBody(viewModel: viewModel)
             }
@@ -61,9 +52,7 @@ struct ChannelListView: View {
             .background(\.background, ignoresSafeAreaEdges: .all)
             .navigationDestination(for: Channel.self) { channel in
                 StreamListView(
-                    viewModel: makeStreamListViewModel(),
-                    channelId: channel.id,
-                    channelName: channel.name
+                    viewModel: makeStreamListViewModel(), channelId: channel.id, channelName: channel.name
                 )
             }
             .searchable(text: $viewModel.searchText)
@@ -73,25 +62,24 @@ struct ChannelListView: View {
             .toolbarBackground(BrandPalette.current.background, for: .navigationBar)
             .toolbar {
                 ChannelListToolbar(
-                    viewModel: viewModel,
-                    activeSheet: $activeSheet,
-                    dynamicTypeSize: dynamicTypeSize
+                    viewModel: viewModel, activeSheet: $activeSheet, dynamicTypeSize: dynamicTypeSize
                 )
             }
             .tint(\.action)
+            .onOpenURL { url in
+                if Self.shouldDismissSheet(for: url, hasSessionManager: sessionManager != nil) {
+                    activeSheet = nil
+                }
+            }
             .sheet(item: $activeSheet) { sheet in
                 ChannelListSheetView(
-                    sheet: sheet,
-                    resolvedUser: resolvedUser,
-                    sessionManager: sessionManager,
-                    navigationTitle: viewModel.navigationTitle,
-                    makeAboutViewModel: makeAboutViewModel,
+                    sheet: sheet, resolvedUser: resolvedUser, sessionManager: sessionManager,
+                    navigationTitle: viewModel.navigationTitle, makeAboutViewModel: makeAboutViewModel,
                     activeSheet: $activeSheet
                 )
             }
         }
     }
-
     private var resolvedUser: AuthUser? {
         if case .authenticated(let u) = sessionManager?.state { return u } else { return user }
     }

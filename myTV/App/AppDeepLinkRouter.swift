@@ -46,6 +46,7 @@ struct AppDeepLinkRouter: Sendable {
     static func handle(
         _ url: URL,
         showingLaunchSettings: Binding<Bool>,
+        showingSettingsSheet: Binding<Bool> = .constant(false),
         runtimeAuthenticationEnabled: Bool = AppRuntime.authenticationEnabled,
         authenticationEnabled: Binding<Bool>,
         pendingCallbackURL: Binding<URL?>,
@@ -60,6 +61,7 @@ struct AppDeepLinkRouter: Sendable {
 
         switch router.route(url, isAuthenticationEnabled: authAvailable) {
         case .callback(let callbackURL):
+            showingSettingsSheet.wrappedValue = false
             if showingLaunchSettings.wrappedValue && runtimeAuthenticationEnabled {
                 authenticationEnabled.wrappedValue = true
                 showingLaunchSettings.wrappedValue = false
@@ -68,6 +70,7 @@ struct AppDeepLinkRouter: Sendable {
                 pendingCallbackURL.wrappedValue = callbackURL
             }
         case .ssoRequest(let requestURL):
+            showingSettingsSheet.wrappedValue = false
             if showingLaunchSettings.wrappedValue && runtimeAuthenticationEnabled {
                 authenticationEnabled.wrappedValue = true
                 showingLaunchSettings.wrappedValue = false
@@ -144,6 +147,7 @@ struct AppDeepLinkRouter: Sendable {
 
 private struct AppDeepLinkModifier: ViewModifier {
     @Binding var showingLaunchSettings: Bool
+    @Binding var showingSettingsSheet: Bool
     @Binding var authenticationEnabled: Bool
     @Binding var pendingCallbackURL: URL?
     @Binding var pendingSSORequestURL: URL?
@@ -154,6 +158,7 @@ private struct AppDeepLinkModifier: ViewModifier {
             AppDeepLinkRouter.handle(
                 url,
                 showingLaunchSettings: $showingLaunchSettings,
+                showingSettingsSheet: $showingSettingsSheet,
                 authenticationEnabled: $authenticationEnabled,
                 pendingCallbackURL: $pendingCallbackURL,
                 pendingSSORequestURL: $pendingSSORequestURL,
@@ -163,9 +168,31 @@ private struct AppDeepLinkModifier: ViewModifier {
     }
 }
 
+#if DEBUG
+extension AppDeepLinkRouter {
+    @MainActor
+    static func applyDeveloperSettingsIfChanged(
+        authenticationEnabled: Binding<Bool>,
+        stubScenario: Binding<String?>,
+        configurationID: Binding<UUID>,
+        runtimeAuthenticationEnabled: Bool = AppRuntime.authenticationEnabled,
+        runtimeStubScenario: String? = AppRuntime.stubScenario
+    ) {
+        guard runtimeAuthenticationEnabled != authenticationEnabled.wrappedValue
+                || runtimeStubScenario != stubScenario.wrappedValue else {
+            return
+        }
+        authenticationEnabled.wrappedValue = runtimeAuthenticationEnabled
+        stubScenario.wrappedValue = runtimeStubScenario
+        configurationID.wrappedValue = UUID()
+    }
+}
+#endif
+
 extension View {
     func routeAppDeepLinks(
         showingLaunchSettings: Binding<Bool> = .constant(false),
+        showingSettingsSheet: Binding<Bool> = .constant(false),
         authenticationEnabled: Binding<Bool>,
         pendingCallbackURL: Binding<URL?>,
         pendingSSORequestURL: Binding<URL?>
@@ -173,6 +200,7 @@ extension View {
         modifier(
             AppDeepLinkModifier(
                 showingLaunchSettings: showingLaunchSettings,
+                showingSettingsSheet: showingSettingsSheet,
                 authenticationEnabled: authenticationEnabled,
                 pendingCallbackURL: pendingCallbackURL,
                 pendingSSORequestURL: pendingSSORequestURL

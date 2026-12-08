@@ -22,6 +22,7 @@ struct TVLaunchView: View {
     #if DEBUG
     @State private var showingLaunchSettings = !AppRuntime.isShowcaseLaunch
     @State private var showingSettingsSheet = false
+    @State private var stubScenario = AppRuntime.stubScenario
     @State private var configurationID = UUID()
     #endif
 
@@ -31,7 +32,8 @@ struct TVLaunchView: View {
             if showingLaunchSettings {
                 NavigationStack {
                     DeveloperSettingsView(buttonTitle: String(\CommonStrings.developerOpenApp)) {
-                        authenticationEnabled = AppRuntime.authenticationEnabled; showingLaunchSettings = false
+                        authenticationEnabled = AppRuntime.authenticationEnabled
+                        stubScenario = AppRuntime.stubScenario; showingLaunchSettings = false
                     }
                 }
             } else {
@@ -42,8 +44,10 @@ struct TVLaunchView: View {
                 .sheet(isPresented: $showingSettingsSheet) {
                     NavigationStack {
                         DeveloperSettingsView(buttonTitle: String(\CommonStrings.close)) {
-                            showingSettingsSheet = false; authenticationEnabled = AppRuntime.authenticationEnabled
-                            configurationID = UUID()
+                            showingSettingsSheet = false
+                            AppDeepLinkRouter.applyDeveloperSettingsIfChanged(
+                                authenticationEnabled: $authenticationEnabled,
+                                stubScenario: $stubScenario, configurationID: $configurationID)
                         }
                     }
                 }
@@ -52,12 +56,14 @@ struct TVLaunchView: View {
         .background(\.background)
         .environment(\.layoutDirection, localization.isRightToLeft ? .rightToLeft : .leftToRight)
         .routeAppDeepLinks(
-            showingLaunchSettings: $showingLaunchSettings, authenticationEnabled: $authenticationEnabled,
+            showingLaunchSettings: $showingLaunchSettings, showingSettingsSheet: $showingSettingsSheet,
+            authenticationEnabled: $authenticationEnabled,
             pendingCallbackURL: $pendingCallbackURL, pendingSSORequestURL: $pendingSSORequestURL
         )
         .background(DebugSettingsPresenter(isLaunchSettingsVisible: showingLaunchSettings) {
-            authenticationEnabled = AppRuntime.authenticationEnabled
-            configurationID = UUID()
+            AppDeepLinkRouter.applyDeveloperSettingsIfChanged(
+                authenticationEnabled: $authenticationEnabled,
+                stubScenario: $stubScenario, configurationID: $configurationID)
         })
         #else
         appContent.background(\.background)
@@ -85,8 +91,7 @@ struct TVLaunchView: View {
             ChannelListView(
                 viewModel: AppDI.shared.makeChannelListViewModel(),
                 makeStreamListViewModel: { AppDI.shared.makeStreamListViewModel() },
-                makeAboutViewModel: { AppDI.shared.makeAboutViewModel() }
-            )
+                makeAboutViewModel: { AppDI.shared.makeAboutViewModel() })
         }
     }
 }
