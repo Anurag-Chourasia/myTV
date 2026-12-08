@@ -16,47 +16,33 @@ struct ChannelListUserSettingsSheetView: View {
     let onDismiss: () -> Void
 
     var body: some View {
-        UserSettingsSheet(
-            session: sessionManager,
-            user: resolvedUser,
-            isLoading: sessionManager?.isLoading ?? false,
-            aboutConfiguration: UserSettingsAboutConfiguration(
-                appName: navigationTitle,
-                version: AppRuntime.version,
-                build: AppRuntime.build,
-                disclaimerTitle: String(\MyTVStrings.aboutDisclaimerTitle),
-                disclaimerText: String(\MyTVStrings.aboutDisclaimerText),
-                githubReadmeURL: URL(string: "https://github.com/Anurag-Chourasia/myTV#readme")
-            ),
-            currentAppScheme: "mytv",
-            onSaveProfile: { email, first, last, phone in
-                Task {
-                    await sessionManager?.updateProfile(
-                        email: email, firstName: first, lastName: last, phone: phone
-                    )
-                }
-            },
-            onSendOTP: { try await sessionManager?.sendPasswordResetOTP() },
-            onChangePassword: { current, new, otp in
-                try await sessionManager?.changePassword(
-                    currentPassword: current, newPassword: new, otpCode: otp
-                )
-            },
-            onUpdatePassword: { await sessionManager?.updatePassword($0) },
-            onSignOut: {
-                Task {
-                    await sessionManager?.signOut()
-                    onDismiss()
-                }
-            },
-            onDeleteAccount: {
-                Task {
-                    await sessionManager?.deleteAccount()
-                    onDismiss()
-                }
-            },
-            onDismiss: onDismiss,
-            developerContent: { ChannelListAboutSheetView(viewModel: makeAboutViewModel()) }
+        let about = UserSettingsAboutConfiguration(
+            appName: navigationTitle,
+            version: AppRuntime.version,
+            build: AppRuntime.build,
+            disclaimerTitle: String(\MyTVStrings.aboutDisclaimerTitle),
+            disclaimerText: String(\MyTVStrings.aboutDisclaimerText),
+            githubReadmeURL: URL(string: "https://github.com/Anurag-Chourasia/myTV#readme")
         )
+        if let sessionManager {
+            UserSettingsSheet(
+                session: sessionManager,
+                aboutConfiguration: about,
+                currentAppScheme: "mytv",
+                resetRedirectURL: AppAuthConfiguration.fromBundle()?.callbackURL,
+                onDismiss: onDismiss,
+                developerContent: { ChannelListAboutSheetView(viewModel: makeAboutViewModel()) }
+            )
+        } else {
+            UserSettingsSheet(
+                user: resolvedUser,
+                aboutConfiguration: about,
+                currentAppScheme: "mytv",
+                onSignOut: onDismiss,
+                onDeleteAccount: onDismiss,
+                onDismiss: onDismiss,
+                developerContent: { ChannelListAboutSheetView(viewModel: makeAboutViewModel()) }
+            )
+        }
     }
 }
