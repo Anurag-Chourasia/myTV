@@ -53,6 +53,7 @@ struct AppDeepLinkRouter: Sendable {
         openURL: (URL) -> Void,
         router: AppDeepLinkRouter = AppDeepLinkRouter()
     ) {
+        let wasAuthGateMounted = authenticationEnabled.wrappedValue && !showingLaunchSettings.wrappedValue
         let authAvailable = showingLaunchSettings.wrappedValue
             ? runtimeAuthenticationEnabled
             : authenticationEnabled.wrappedValue
@@ -63,13 +64,17 @@ struct AppDeepLinkRouter: Sendable {
                 authenticationEnabled.wrappedValue = true
                 showingLaunchSettings.wrappedValue = false
             }
-            pendingCallbackURL.wrappedValue = callbackURL
+            if !wasAuthGateMounted {
+                pendingCallbackURL.wrappedValue = callbackURL
+            }
         case .ssoRequest(let requestURL):
             if showingLaunchSettings.wrappedValue && runtimeAuthenticationEnabled {
                 authenticationEnabled.wrappedValue = true
                 showingLaunchSettings.wrappedValue = false
             }
-            pendingSSORequestURL.wrappedValue = requestURL
+            if !wasAuthGateMounted {
+                pendingSSORequestURL.wrappedValue = requestURL
+            }
         case .openExternal(let externalURL):
             openURL(externalURL)
         case .ignored:
@@ -108,6 +113,9 @@ struct AppDeepLinkRouter: Sendable {
               callbackURL.scheme?.lowercased() == caller.callbackScheme.lowercased(),
               callbackURL.host?.lowercased() == "sso",
               callbackURL.path == "/callback",
+              callbackURL.user == nil,
+              callbackURL.password == nil,
+              callbackURL.port == nil,
               callbackURL.query == nil,
               callbackURL.fragment == nil,
               let nonce = query["nonce"], !nonce.isEmpty,

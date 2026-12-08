@@ -96,6 +96,9 @@ final class CrossAppSSORoutingTests: XCTestCase {
             "mytv://sso/authorize?caller=showbook&callback=motivationdaily-auth://sso/callback&nonce=n1&state=s1",
             "mytv://sso/authorize?caller=showbook&callback=https://attacker.example/callback&nonce=n1&state=s1",
             "mytv://sso/authorize?caller=showbook&callback=showbook-auth://sso/callback?extra=1&nonce=n1&state=s1",
+            "mytv://sso/authorize?caller=showbook&callback=showbook-auth://user@sso/callback&nonce=n1&state=s1",
+            "mytv://sso/authorize?caller=showbook&callback=showbook-auth://user:pass@sso/callback&nonce=n1&state=s1",
+            "mytv://sso/authorize?caller=showbook&callback=showbook-auth://sso:8080/callback&nonce=n1&state=s1",
             "mytv://sso/authorize?caller=showbook&callback=showbook-auth://sso/callback&nonce=&state=s1",
             "mytv://sso/authorize?caller=showbook&callback=showbook-auth://sso/callback&nonce=n1",
             "showbook://sso/authorize?caller=motivationdaily&callback=motivationdaily-auth://sso/callback&nonce=n1&state=s1",
@@ -168,8 +171,9 @@ final class CrossAppSSORoutingTests: XCTestCase {
         XCTAssertEqual(pendingSSO, ssoRequest)
         XCTAssertTrue(openedExternal.isEmpty)
 
-        // 3. Launch settings dismissed & auth enabled -> forward SSO callback
+        // 3. Launch settings dismissed & auth enabled (AppAuthGate already mounted) -> do not re-queue bindings
         pendingSSO = nil
+        pendingCallback = nil
         AppDeepLinkRouter.handle(
             ssoCallback,
             showingLaunchSettings: Binding(get: { showingLaunch }, set: { showingLaunch = $0 }),
@@ -180,11 +184,43 @@ final class CrossAppSSORoutingTests: XCTestCase {
             openURL: { openedExternal.append($0) },
             router: router
         )
+        XCTAssertNil(pendingCallback)
+        XCTAssertNil(pendingSSO)
+        XCTAssertTrue(openedExternal.isEmpty)
+
+        AppDeepLinkRouter.handle(
+            ssoRequest,
+            showingLaunchSettings: Binding(get: { showingLaunch }, set: { showingLaunch = $0 }),
+            runtimeAuthenticationEnabled: true,
+            authenticationEnabled: Binding(get: { authEnabled }, set: { authEnabled = $0 }),
+            pendingCallbackURL: Binding(get: { pendingCallback }, set: { pendingCallback = $0 }),
+            pendingSSORequestURL: Binding(get: { pendingSSO }, set: { pendingSSO = $0 }),
+            openURL: { openedExternal.append($0) },
+            router: router
+        )
+        XCTAssertNil(pendingCallback)
+        XCTAssertNil(pendingSSO)
+        XCTAssertTrue(openedExternal.isEmpty)
+
+        // 4. Launch settings visible & runtime auth enabled (even when authEnabled was pre-set) -> dismisses & queues callback
+        showingLaunch = true
+        AppDeepLinkRouter.handle(
+            ssoCallback,
+            showingLaunchSettings: Binding(get: { showingLaunch }, set: { showingLaunch = $0 }),
+            runtimeAuthenticationEnabled: true,
+            authenticationEnabled: Binding(get: { authEnabled }, set: { authEnabled = $0 }),
+            pendingCallbackURL: Binding(get: { pendingCallback }, set: { pendingCallback = $0 }),
+            pendingSSORequestURL: Binding(get: { pendingSSO }, set: { pendingSSO = $0 }),
+            openURL: { openedExternal.append($0) },
+            router: router
+        )
+        XCTAssertFalse(showingLaunch)
         XCTAssertEqual(pendingCallback, ssoCallback)
         XCTAssertTrue(openedExternal.isEmpty)
 
-        // 4. Release / launch settings hidden & auth disabled -> bounce unavailable immediately
+        // 5. Release / launch settings hidden & auth disabled -> bounce unavailable immediately
         authEnabled = false
+        pendingCallback = nil
         AppDeepLinkRouter.handle(
             ssoRequest,
             showingLaunchSettings: .constant(false),
