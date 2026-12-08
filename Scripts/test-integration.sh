@@ -34,7 +34,8 @@ xcrun xcodebuild test -project myTV.xcodeproj -scheme myTV \
     -only-testing:myTVTests/StreamPlaybackTests \
     -only-testing:myTVTests/AuthenticationLifecycleTests \
     -only-testing:myTVTests/BackendAuthorizationAndRLSTests \
-    -only-testing:myTVTests/IncidentRehearsalTests
+    -only-testing:myTVTests/IncidentRehearsalTests \
+    -only-testing:myTVTests/CrossAppSSORoutingTests
 
 END_TIME=$(date +%s)
 ELAPSED=$((END_TIME - START_TIME))
