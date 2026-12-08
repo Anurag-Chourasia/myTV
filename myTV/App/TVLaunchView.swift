@@ -21,6 +21,7 @@ struct TVLaunchView: View {
     @State private var showingLaunchSettings = !AppRuntime.isShowcaseLaunch
     @State private var showingSettingsSheet = false
     @State private var configurationID = UUID()
+    @State private var pendingCallbackURL: URL?
     #endif
 
     var body: some View {
@@ -29,22 +30,18 @@ struct TVLaunchView: View {
             if showingLaunchSettings {
                 NavigationStack {
                     DeveloperSettingsView(buttonTitle: String(\CommonStrings.developerOpenApp)) {
-                        authenticationEnabled = AppRuntime.authenticationEnabled
-                        showingLaunchSettings = false
+                        authenticationEnabled = AppRuntime.authenticationEnabled; showingLaunchSettings = false
                     }
                 }
             } else {
                 VStack(spacing: \.zero) {
-                    if AppRuntime.isShowcaseMode {
-                        ShowcaseBadgeView { showingSettingsSheet = true }
-                    }
+                    if AppRuntime.isShowcaseMode { ShowcaseBadgeView { showingSettingsSheet = true } }
                     appContent.id(configurationID)
                 }
                 .sheet(isPresented: $showingSettingsSheet) {
                     NavigationStack {
                         DeveloperSettingsView(buttonTitle: String(\CommonStrings.close)) {
-                            showingSettingsSheet = false
-                            authenticationEnabled = AppRuntime.authenticationEnabled
+                            showingSettingsSheet = false; authenticationEnabled = AppRuntime.authenticationEnabled
                             configurationID = UUID()
                         }
                     }
@@ -53,32 +50,43 @@ struct TVLaunchView: View {
         }
         .background(\.background)
         .environment(\.layoutDirection, localization.isRightToLeft ? .rightToLeft : .leftToRight)
+        .onOpenURL { handleDebugOpenURL($0) }
         .background(DebugSettingsPresenter(isLaunchSettingsVisible: showingLaunchSettings) {
             authenticationEnabled = AppRuntime.authenticationEnabled
             configurationID = UUID()
         })
         #else
-        appContent
-            .background(\.background)
+        appContent.background(\.background)
             .environment(\.layoutDirection, localization.isRightToLeft ? .rightToLeft : .leftToRight)
         #endif
     }
 
+    #if DEBUG
+    private func handleDebugOpenURL(_ url: URL) {
+        guard AppAuthConfiguration.fromBundle()?.accepts(url) == true else { return }
+        pendingCallbackURL = url
+        if showingLaunchSettings && AppRuntime.authenticationEnabled {
+            authenticationEnabled = true
+            showingLaunchSettings = false
+        }
+    }
+    #endif
+
     @ViewBuilder private var appContent: some View {
         if authenticationEnabled {
-            AppAuthGate(
-                brand: .myTV,
-                backendFactory: AppDI.shared.authBackendFactory,
-                localizer: localization
-            ) { user, sessionManager in
+            #if DEBUG
+            let callbackBinding = $pendingCallbackURL
+            #else
+            let callbackBinding = Binding<URL?>.constant(nil)
+            #endif
+            AppAuthGate(brand: .myTV, backendFactory: AppDI.shared.authBackendFactory,
+                        localizer: localization, pendingCallbackURL: callbackBinding) { user, sessionManager in
                 ChannelListView(
                     viewModel: AppDI.shared.makeChannelListViewModel(ownerID: user.id),
-                    user: user,
-                    sessionManager: sessionManager,
+                    user: user, sessionManager: sessionManager,
                     makeStreamListViewModel: { AppDI.shared.makeStreamListViewModel() },
                     makeAboutViewModel: { AppDI.shared.makeAboutViewModel() }
-                )
-                .id(user.id)
+                ).id(user.id)
             }
         } else {
             ChannelListView(
