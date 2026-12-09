@@ -16,12 +16,14 @@ extension LocalizationController: AuthLocalizing {}
 
 struct TVLaunchView: View {
     @State private var authenticationEnabled = AppRuntime.authenticationEnabled
+    @State private var pendingCallbackURL: URL?
+    @State private var pendingSSORequestURL: URL?
     private let localization = LocalizationController(initialLocale: .current)
     #if DEBUG
     @State private var showingLaunchSettings = !AppRuntime.isShowcaseLaunch
     @State private var showingSettingsSheet = false
+    @State private var stubScenario = AppRuntime.stubScenario
     @State private var configurationID = UUID()
-    @State private var pendingCallbackURL: URL?
     #endif
 
     var body: some View {
@@ -30,7 +32,8 @@ struct TVLaunchView: View {
             if showingLaunchSettings {
                 NavigationStack {
                     DeveloperSettingsView(buttonTitle: String(\CommonStrings.developerOpenApp)) {
-                        authenticationEnabled = AppRuntime.authenticationEnabled; showingLaunchSettings = false
+                        authenticationEnabled = AppRuntime.authenticationEnabled
+                        stubScenario = AppRuntime.stubScenario; showingLaunchSettings = false
                     }
                 }
             } else {
@@ -41,8 +44,10 @@ struct TVLaunchView: View {
                 .sheet(isPresented: $showingSettingsSheet) {
                     NavigationStack {
                         DeveloperSettingsView(buttonTitle: String(\CommonStrings.close)) {
-                            showingSettingsSheet = false; authenticationEnabled = AppRuntime.authenticationEnabled
-                            configurationID = UUID()
+                            showingSettingsSheet = false
+                            AppDeepLinkRouter.applyDeveloperSettingsIfChanged(
+                                authenticationEnabled: $authenticationEnabled,
+                                stubScenario: $stubScenario, configurationID: $configurationID)
                         }
                     }
                 }
@@ -50,37 +55,31 @@ struct TVLaunchView: View {
         }
         .background(\.background)
         .environment(\.layoutDirection, localization.isRightToLeft ? .rightToLeft : .leftToRight)
-        .onOpenURL { handleDebugOpenURL($0) }
+        .routeAppDeepLinks(
+            showingLaunchSettings: $showingLaunchSettings, showingSettingsSheet: $showingSettingsSheet,
+            authenticationEnabled: $authenticationEnabled,
+            pendingCallbackURL: $pendingCallbackURL, pendingSSORequestURL: $pendingSSORequestURL
+        )
         .background(DebugSettingsPresenter(isLaunchSettingsVisible: showingLaunchSettings) {
-            authenticationEnabled = AppRuntime.authenticationEnabled
-            configurationID = UUID()
+            AppDeepLinkRouter.applyDeveloperSettingsIfChanged(
+                authenticationEnabled: $authenticationEnabled,
+                stubScenario: $stubScenario, configurationID: $configurationID)
         })
         #else
         appContent.background(\.background)
             .environment(\.layoutDirection, localization.isRightToLeft ? .rightToLeft : .leftToRight)
+            .routeAppDeepLinks(
+                authenticationEnabled: $authenticationEnabled,
+                pendingCallbackURL: $pendingCallbackURL, pendingSSORequestURL: $pendingSSORequestURL
+            )
         #endif
     }
 
-    #if DEBUG
-    private func handleDebugOpenURL(_ url: URL) {
-        guard AppAuthConfiguration.fromBundle()?.accepts(url) == true else { return }
-        pendingCallbackURL = url
-        if showingLaunchSettings && AppRuntime.authenticationEnabled {
-            authenticationEnabled = true
-            showingLaunchSettings = false
-        }
-    }
-    #endif
-
     @ViewBuilder private var appContent: some View {
         if authenticationEnabled {
-            #if DEBUG
-            let callbackBinding = $pendingCallbackURL
-            #else
-            let callbackBinding = Binding<URL?>.constant(nil)
-            #endif
             AppAuthGate(brand: .myTV, backendFactory: AppDI.shared.authBackendFactory,
-                        localizer: localization, pendingCallbackURL: callbackBinding) { user, sessionManager in
+                        localizer: localization, pendingCallbackURL: $pendingCallbackURL,
+                        pendingSSORequestURL: $pendingSSORequestURL) { user, sessionManager in
                 ChannelListView(
                     viewModel: AppDI.shared.makeChannelListViewModel(ownerID: user.id),
                     user: user, sessionManager: sessionManager,
@@ -92,8 +91,7 @@ struct TVLaunchView: View {
             ChannelListView(
                 viewModel: AppDI.shared.makeChannelListViewModel(),
                 makeStreamListViewModel: { AppDI.shared.makeStreamListViewModel() },
-                makeAboutViewModel: { AppDI.shared.makeAboutViewModel() }
-            )
+                makeAboutViewModel: { AppDI.shared.makeAboutViewModel() })
         }
     }
 }

@@ -16,6 +16,9 @@ and grouping (`name`, `country`, `category`), persists account-scoped favorites 
 candidates into `AVPlayer`, and degrades gracefully when offline or rate-limited (`en`, `fr`, `ar` with RTL and Dynamic
 Type support).
 
+**Full technical guide:** [product flows, Clean Architecture + MVVM, file ownership, SPM responsibilities, SSO, and
+Showcase evidence](Docs/TechnicalOverview.md).
+
 ---
 
 ## 1. Quick Demo / Showcase Launch
@@ -142,9 +145,9 @@ submodule — **10 shared SPMs** in total:
 | :--- | :---: | :--- | :--- |
 | **`DesignTokensKit`** | `1.27.0` | Brand palette (`.myTV`), KeyPath spacing, typography, SF Symbols | `myTV/App/myTVApp.swift`, `myTV/Presentation/` |
 | **`UIComponentsKit`** | `1.13.0` | `ComponentTheme`, `CatalogTile`, `CatalogLayoutMenu`, `EmptyStateMessageView`, `LoadingOverlayView` | `myTV/App/myTVApp.swift`, `myTV/Presentation/` |
-| **`AuthKit`** (`AuthKit`, `AuthKitUI`, `AuthKitSupabase`) | `0.27.1` | `SessionManager`, `AppAuthGate`, `UserSettingsSheet`, `SupabaseBackendFactory` | `myTV/App/TVLaunchView.swift`, `myTV/App/AppDI.swift` |
+| **`AuthKit`** (`AuthKit`, `AuthKitUI`, `AuthKitSupabase`) | `0.29.1` | `SessionManager`, `AppAuthGate`, `UserSettingsSheet`, `SupabaseBackendFactory` | `myTV/App/TVLaunchView.swift`, `myTV/App/AppDI.swift` |
 | **`FoundationKit`** | `0.3.0` | `UnifiedLogger`, `AppClock` / `SystemClock`, `MainQueueDispatcher`, `ByteCountFormatterFactory` | `myTV/App/AppDI.swift`, `myTV/Data/Cache/ChannelDiskCache.swift` |
-| **`LocalizationKit`** | `0.12.0` | KeyPath-driven `MyTVStrings` & `CommonStrings`, `LocalizationController` (`en`, `fr`, `ar`) | `myTV/App/TVLaunchView.swift`, `myTV/Presentation/` |
+| **`LocalizationKit`** | `0.13.0` | KeyPath-driven `MyTVStrings` & `CommonStrings`, `LocalizationController` (`en`, `fr`, `ar`) | `myTV/App/TVLaunchView.swift`, `myTV/Presentation/` |
 | **`CommonNetworkingKit`** (`commonnetworking`) | `2.1.0` | `HTTPClient` transport, redacting `HTTPLogger`, `DefaultImageDataLoading` | `myTV/Data/Network/Client/HTTPClient.swift`, `AppDI.swift` |
 | **`DeveloperProfileKit`** | `1.6.1` | `DeveloperProfileView`, developer attribution, and portfolio links | `myTV/Presentation/Screens/AboutView/AboutView.swift` |
 | **`HapticFeedbackKit`** | `2.0.0` | Shared Swift 6 haptic generator backend wrapped with Reduce Motion & `AppRuntime` gating | `myTV/Presentation/Shared/Haptic/HapticServiceImpl.swift` |
@@ -263,6 +266,8 @@ bash Scripts/test-all-lanes.sh
 
 ## 8. Engineering Documentation Index
 
+- **Complete Product & Architecture Guide**: [`Docs/TechnicalOverview.md`](Docs/TechnicalOverview.md) — feature
+  flows, Clean Architecture + MVVM, file scope, SPM boundaries, SSO, and Showcase evidence.
 - **Architecture & Audit**: [`ARCHITECTURE_AUDIT_REPORT.md`](ARCHITECTURE_AUDIT_REPORT.md) |
   [`Docs/ComponentDesign.md`](Docs/ComponentDesign.md) | [`Docs/SwiftLint.md`](Docs/SwiftLint.md) |
   [`Docs/TestLanes.md`](Docs/TestLanes.md) | [`Docs/ProductBrief.md`](Docs/ProductBrief.md)

@@ -246,6 +246,8 @@ final class AuthenticationLifecycleTests: XCTestCase {
         XCTAssertEqual(config.projectURL.absoluteString, "https://ulszjssbmmfnheemfwiy.supabase.co")
         XCTAssertEqual(config.callbackURL.absoluteString, "mytv-auth://auth/callback")
         XCTAssertEqual(config.providers, [.google, .github])
+        XCTAssertEqual(config.appID, .myTV)
+        XCTAssertEqual(config.ssoAccessGroup, "M4HZKMDG75.com.anurag.ecosystem.sso")
 
         // Verify exact callback routing
         XCTAssertTrue(config.accepts(URL(string: "mytv-auth://auth/callback")!))
