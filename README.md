@@ -284,3 +284,17 @@ bash Scripts/test-all-lanes.sh
   [`Docs/PerformanceBaselines.md`](Docs/PerformanceBaselines.md) |
   [`Docs/ReleaseCandidate.md`](Docs/ReleaseCandidate.md) |
   [`Docs/Runbooks/IncidentRunbook.md`](Docs/Runbooks/IncidentRunbook.md)
+
+---
+
+## 9. Future Roadmap
+
+### Engineering & Release Readiness
+- **App Store Distribution & Sign in with Apple (`ADR_002`, `IOS-29`, `IOS-30`)**: Provision Apple Distribution certificates, configure Sign in with Apple Services ID / `.p8` key in Supabase, and enable `AUTHKIT_ENABLED` for Release builds.
+- **Physical-Device Instruments Profiling (`IOS-28`)**: Capture thermal, battery, and ProMotion frame-pacing baselines for concurrent `AVPlayer` playback on physical iPhone hardware.
+- **Expanded Showcase Media**: Add multi-flow recordings covering Filter/Sort, Live Stream Playback, Cross-App SSO, and Staged Password Change under `Docs/Media/`.
+
+### Product & Feature Roadmap
+- **Picture-in-Picture (PiP) & Background Audio**: Add `AVPictureInPictureController` support and audio-session background playback continuity for live streams.
+- **Channel Health & Latency Indicators**: Pre-flight stream reachability badges so users can see stream availability before launching the player.
+- **Cloud-Synced Favorites**: Sync `FavoriteChannelStore` across devices via Supabase alongside `AuthKit` profile metadata.
