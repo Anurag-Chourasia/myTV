@@ -59,8 +59,13 @@ final class ChannelListViewModel: ObservableObject {
     @Published var selectedCategories: Set<String> = []
     @Published var hideUnavailableStreams = false
     @Published var favoriteChannelIDs: Set<String> = [] {
-        didSet { favorites.save(favoriteChannelIDs) }
+        didSet {
+            if !isApplyingCloudSync {
+                favorites.save(favoriteChannelIDs)
+            }
+        }
     }
+    private var isApplyingCloudSync = false
     @Published var showOfflineBanner = false
     @Published var showAlertDialog = false
     @Published var pendingAction: ToolbarAction?
@@ -128,11 +133,13 @@ final class ChannelListViewModel: ObservableObject {
         }
     }
 
-    private func syncCloudFavoritesIfNeeded() async {
+    func syncCloudFavoritesIfNeeded() async {
         guard let cloudStore = favorites as? any CloudSyncableFavoriteStoring else { return }
         let merged = await cloudStore.syncFromCloud()
         if merged != favoriteChannelIDs {
+            isApplyingCloudSync = true
             favoriteChannelIDs = merged
+            isApplyingCloudSync = false
         }
     }
 

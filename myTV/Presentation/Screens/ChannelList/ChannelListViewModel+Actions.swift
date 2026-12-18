@@ -53,6 +53,11 @@ extension ChannelListViewModel {
         guard channelScope != scope else { return }
         channelScope = scope
         haptics.selection()
+        if scope == .favorites {
+            Task { [weak self] in
+                await self?.syncCloudFavoritesIfNeeded()
+            }
+        }
     }
 
     func setSectionSort(_ sortOrder: SortOrder) {

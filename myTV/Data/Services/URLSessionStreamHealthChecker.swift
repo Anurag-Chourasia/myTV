@@ -1,3 +1,4 @@
+internal import AVFoundation
 import Foundation
 
 actor URLSessionStreamHealthChecker: StreamHealthChecking {
@@ -44,9 +45,17 @@ actor URLSessionStreamHealthChecker: StreamHealthChecking {
         }
 
         let getStart = ContinuousClock.now
-        if let getStatus = await sendRequest(url: url, method: "GET"),
-           (200..<400).contains(getStatus) {
+        let getStatus = await sendRequest(url: url, method: "GET")
+        if let getStatus, (200..<400).contains(getStatus) {
             return classify(duration: getStart.duration(to: .now))
+        }
+
+        // Only if the server actually responded over HTTP (e.g. 403/405 CDN guard) check AVURLAsset.
+        if let getStatus, getStatus == 403 || getStatus == 405 {
+            let assetStart = ContinuousClock.now
+            if (try? await AVURLAsset(url: url).load(.isPlayable)) == true {
+                return classify(duration: assetStart.duration(to: .now))
+            }
         }
 
         return .unreachable
@@ -56,6 +65,11 @@ actor URLSessionStreamHealthChecker: StreamHealthChecking {
         var request = URLRequest(url: url)
         request.httpMethod = method
         request.timeoutInterval = 5.0
+        request.setValue(
+            "AppleCoreMedia/1.0.0.22A3354 (iPhone; U; CPU OS 18_0 like Mac OS X; en_us)",
+            forHTTPHeaderField: "User-Agent"
+        )
+        request.setValue("*/*", forHTTPHeaderField: "Accept")
         do {
             let (bytes, response) = try await session.bytes(for: request)
             bytes.task.cancel()
