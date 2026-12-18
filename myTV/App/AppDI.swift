@@ -13,16 +13,38 @@ import AuthKit
 import AuthKitUI
 import AuthKitSupabase
 
-final class AppDI {
+final class AppDI: @unchecked Sendable {
 
     static let shared = AppDI()
 
-    let authBackendFactory: AuthBackendFactory
+    private let rawAuthBackendFactory: AuthBackendFactory
+    private let backendLock = NSLock()
+    private var activeAuthBackend: (any AuthBackend)?
+
+    lazy var authBackendFactory: AuthBackendFactory = { [weak self] config in
+        guard let self else { return SupabaseBackendFactory.make(configuration: config) }
+        let backend = self.rawAuthBackendFactory(config)
+        self.setActiveAuthBackend(backend)
+        return backend
+    }
 
     init(
         authBackendFactory: @escaping AuthBackendFactory = SupabaseBackendFactory.make
     ) {
-        self.authBackendFactory = authBackendFactory
+        self.rawAuthBackendFactory = authBackendFactory
+    }
+
+    private func setActiveAuthBackend(_ backend: any AuthBackend) {
+        backendLock.lock()
+        activeAuthBackend = backend
+        backendLock.unlock()
+    }
+
+    private func currentAccessToken() async -> String? {
+        backendLock.lock()
+        let backend = activeAuthBackend
+        backendLock.unlock()
+        return try? await backend?.currentSessionSnapshot()?.accessToken
     }
 
     private lazy var haptics: HapticService =
@@ -35,6 +57,7 @@ final class AppDI {
     private lazy var mainQueue: any MainQueueDispatching = MainQueueDispatcher()
     private lazy var logger: any AppLogger = UnifiedLogger(subsystem: "com.mytv.app", category: "lifecycle")
     private lazy var byteFormatter: any ByteCountFormatting = ByteCountFormatterFactory.make()
+    private lazy var streamHealthChecker: any StreamHealthChecking = URLSessionStreamHealthChecker()
 
     func makeChannelRepository() -> any ChannelRepository {
         #if DEBUG
@@ -65,7 +88,22 @@ final class AppDI {
         let fetchChannels = DefaultFetchChannelsUseCase(repository: repository)
         let filterChannels = DefaultFilterChannelsUseCase()
         let manageCache = DefaultManageChannelCacheUseCase(repository: repository)
-        let resolvedFavorites = favorites ?? FavoriteChannelStore(ownerID: ownerID)
+        let localFavorites = FavoriteChannelStore(ownerID: ownerID)
+        let resolvedFavorites: any FavoriteChannelStoring = favorites ?? {
+            if let ownerID {
+                let cloudSync = SupabaseFavoriteCloudSync(
+                    accessTokenProvider: { [weak self] in
+                        await self?.currentAccessToken()
+                    }
+                )
+                return CloudSyncedFavoriteChannelStore(
+                    local: localFavorites,
+                    ownerID: ownerID,
+                    cloudSync: cloudSync
+                )
+            }
+            return localFavorites
+        }()
         let vm = ChannelListViewModel(
             fetchChannels: fetchChannels,
             filterChannels: filterChannels,
@@ -92,7 +130,8 @@ final class AppDI {
         return StreamListViewModel(
             fetchStreams: fetchStreams,
             reachability: reachability,
-            haptics: haptics
+            haptics: haptics,
+            healthChecker: streamHealthChecker
         )
     }
 

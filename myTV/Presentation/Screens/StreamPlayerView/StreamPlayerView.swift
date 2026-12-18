@@ -13,11 +13,24 @@ import FoundationKit
 struct StreamPlayerView: UIViewControllerRepresentable {
 
     let player: AVPlayer
+    var onPiPStateChanged: ((Bool) -> Void)?
+    var onRestoreFromPiP: (() -> Void)?
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(
+            onPiPStateChanged: onPiPStateChanged,
+            onRestoreFromPiP: onRestoreFromPiP
+        )
+    }
 
     func makeUIViewController(context: Context) -> AVPlayerViewController {
         let controller = AVPlayerViewController()
         controller.player = player
-        controller.allowsVideoFrameAnalysis = true
+        controller.delegate = context.coordinator
+        if #available(iOS 16.0, macCatalyst 18.0, *) {
+            controller.allowsVideoFrameAnalysis = true
+        }
+        controller.allowsPictureInPicturePlayback = true
         controller.canStartPictureInPictureAutomaticallyFromInline = true
         controller.modalPresentationStyle = .fullScreen
         controller.entersFullScreenWhenPlaybackBegins = false
@@ -31,10 +44,48 @@ struct StreamPlayerView: UIViewControllerRepresentable {
     func updateUIViewController(
         _ uiViewController: AVPlayerViewController,
         context: Context
-    ) {}
+    ) {
+        context.coordinator.onPiPStateChanged = onPiPStateChanged
+        context.coordinator.onRestoreFromPiP = onRestoreFromPiP
+        if uiViewController.player !== player {
+            uiViewController.player = player
+        }
+    }
 
     func play() {
         player.play()
+    }
+
+    final class Coordinator: NSObject, AVPlayerViewControllerDelegate {
+        private let logger: any AppLogger = UnifiedLogger(subsystem: "com.mytv.player", category: "pip")
+        var onPiPStateChanged: ((Bool) -> Void)?
+        var onRestoreFromPiP: (() -> Void)?
+
+        init(
+            onPiPStateChanged: ((Bool) -> Void)?,
+            onRestoreFromPiP: (() -> Void)?
+        ) {
+            self.onPiPStateChanged = onPiPStateChanged
+            self.onRestoreFromPiP = onRestoreFromPiP
+        }
+
+        func playerViewControllerWillStartPictureInPicture(_ playerViewController: AVPlayerViewController) {
+            logger.log("Picture-in-Picture started.", level: .info)
+            onPiPStateChanged?(true)
+        }
+
+        func playerViewControllerDidStopPictureInPicture(_ playerViewController: AVPlayerViewController) {
+            logger.log("Picture-in-Picture stopped.", level: .info)
+            onPiPStateChanged?(false)
+        }
+
+        func playerViewController(
+            _ playerViewController: AVPlayerViewController,
+            restoreUserInterfaceForPictureInPictureStopWithCompletionHandler completionHandler: @escaping (Bool) -> Void
+        ) {
+            onRestoreFromPiP?()
+            completionHandler(true)
+        }
     }
 }
 

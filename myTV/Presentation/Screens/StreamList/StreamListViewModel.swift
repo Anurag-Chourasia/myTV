@@ -25,9 +25,11 @@ final class StreamListViewModel: ObservableObject {
     // MARK: - Published
     @Published private(set) var state: UIState = .loading
     @Published private(set) var streams: [Stream] = []
+    @Published private(set) var streamHealth: [String: StreamHealthStatus] = [:]
     @Published var isPreparingPlayback = false
     @Published var player: AVPlayer?
     @Published var isPresentingPlayer = false
+    @Published var isPictureInPictureActive = false
     @Published var playbackError: String?
     @Published var showOfflineBanner = false
 
@@ -36,11 +38,13 @@ final class StreamListViewModel: ObservableObject {
     let reachability: ReachabilityService
     let haptics: HapticService
     let notificationCenter: NotificationCenter
+    private let healthChecker: (any StreamHealthChecking)?
 
     // MARK: - Internal
     var cancellables = Set<AnyCancellable>()
     var lastChannelId: String?
     private var loadStreamsTask: Task<Void, Never>?
+    private var healthCheckTask: Task<Void, Never>?
 
     var playbackQueue: [Stream] = []
     var currentStreamIndex = 0
@@ -58,12 +62,14 @@ final class StreamListViewModel: ObservableObject {
         fetchStreams: any FetchStreamsForChannelUseCase,
         reachability: ReachabilityService,
         haptics: HapticService,
-        notificationCenter: NotificationCenter = .default
+        notificationCenter: NotificationCenter = .default,
+        healthChecker: (any StreamHealthChecking)? = nil
     ) {
         self.fetchStreams = fetchStreams
         self.reachability = reachability
         self.haptics = haptics
         self.notificationCenter = notificationCenter
+        self.healthChecker = healthChecker
         observeReachability()
         observeSystemAudioAndLifecycle()
     }
@@ -74,6 +80,7 @@ final class StreamListViewModel: ObservableObject {
         if let observer = backgroundObserver { notificationCenter.removeObserver(observer) }
         if let observer = playerFailureObserver { notificationCenter.removeObserver(observer) }
         loadStreamsTask?.cancel()
+        healthCheckTask?.cancel()
     }
 }
 
@@ -103,6 +110,7 @@ extension StreamListViewModel {
                 guard !Task.isCancelled, let self else { return }
                 self.streams = result
                 self.state = result.isEmpty ? .empty : .loaded
+                self.probeStreamHealth(for: result)
             } catch is CancellationError {
             } catch {
                 guard !Task.isCancelled, let self else { return }
@@ -122,6 +130,53 @@ extension StreamListViewModel {
         await loadStreams(channelId: channelId)
     }
 
-    func dismissPlayer() { teardown() }
+    func dismissPlayer() {
+        if isPictureInPictureActive {
+            isPresentingPlayer = false
+            return
+        }
+        teardown()
+    }
+
+    func setPictureInPictureActive(_ active: Bool) {
+        isPictureInPictureActive = active
+        if !active && !isPresentingPlayer {
+            teardown()
+        }
+    }
+
+    func restoreFromPictureInPicture() {
+        if player != nil {
+            isPresentingPlayer = true
+        }
+    }
+
     func clearPlaybackError() { playbackError = nil }
+
+    private func probeStreamHealth(for streams: [Stream]) {
+        healthCheckTask?.cancel()
+        guard let healthChecker, !streams.isEmpty else {
+            streamHealth = [:]
+            return
+        }
+        streamHealth = Dictionary(uniqueKeysWithValues: streams.map { ($0.id, .checking) })
+        healthCheckTask = Task { [weak self] in
+            await withTaskGroup(of: (String, StreamHealthStatus).self) { group in
+                for stream in streams {
+                    guard let url = URL(string: stream.url) else {
+                        group.addTask { (stream.id, .unreachable) }
+                        continue
+                    }
+                    group.addTask {
+                        let status = await healthChecker.checkHealth(for: url)
+                        return (stream.id, status)
+                    }
+                }
+                for await (id, status) in group {
+                    guard !Task.isCancelled, let self else { return }
+                    self.streamHealth[id] = status
+                }
+            }
+        }
+    }
 }

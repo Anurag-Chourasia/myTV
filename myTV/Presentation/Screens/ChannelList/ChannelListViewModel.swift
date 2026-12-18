@@ -115,6 +115,7 @@ final class ChannelListViewModel: ObservableObject {
 
     // MARK: - Load
     func load() async {
+        await syncCloudFavoritesIfNeeded()
         guard channels.isEmpty else { return }
         state = .loading
         do {
@@ -124,6 +125,14 @@ final class ChannelListViewModel: ObservableObject {
         } catch {
             self.channels = []
             self.state = .error(error.localizedDescription)
+        }
+    }
+
+    private func syncCloudFavoritesIfNeeded() async {
+        guard let cloudStore = favorites as? any CloudSyncableFavoriteStoring else { return }
+        let merged = await cloudStore.syncFromCloud()
+        if merged != favoriteChannelIDs {
+            favoriteChannelIDs = merged
         }
     }
 

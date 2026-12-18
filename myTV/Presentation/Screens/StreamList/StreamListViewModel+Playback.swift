@@ -71,6 +71,8 @@ extension StreamListViewModel {
 
         let item = AVPlayerItem(url: url)
         let player = AVPlayer(playerItem: item)
+        player.allowsExternalPlayback = true
+        player.audiovisualBackgroundPlaybackPolicy = .continuesIfPossible
         self.player = player
         self.playbackError = nil
 
