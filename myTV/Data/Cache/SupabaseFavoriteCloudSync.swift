@@ -59,8 +59,7 @@ struct SupabaseFavoriteCloudSync: FavoriteCloudSyncing {
                 return nil
             }
             let user = try JSONDecoder().decode(UserResponse.self, from: data)
-            guard let ids = user.userMetadata?.favoriteChannelIds else { return nil }
-            return Set(ids)
+            return Set(user.userMetadata?.favoriteChannelIds ?? [])
         } catch {
             return nil
         }
