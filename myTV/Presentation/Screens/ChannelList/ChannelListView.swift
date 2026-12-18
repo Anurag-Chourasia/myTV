@@ -66,6 +66,9 @@ struct ChannelListView: View {
                 )
             }
             .tint(\.action)
+            .onChange(of: viewModel.storedAppearanceRaw) { _ in
+                viewModel.schedulePreferencesPush()
+            }
             .onOpenURL { url in
                 if Self.shouldDismissSheet(for: url, hasSessionManager: sessionManager != nil) {
                     activeSheet = nil

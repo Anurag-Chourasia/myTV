@@ -23,7 +23,12 @@ final class AppDI: @unchecked Sendable {
 
     lazy var authBackendFactory: AuthBackendFactory = { [weak self] config in
         guard let self else { return SupabaseBackendFactory.make(configuration: config) }
-        let backend = self.rawAuthBackendFactory(config)
+        let rawBackend = self.rawAuthBackendFactory(config)
+        #if targetEnvironment(macCatalyst)
+        let backend: any AuthBackend = MacCatalystOAuthAuthBackend(inner: rawBackend)
+        #else
+        let backend = rawBackend
+        #endif
         self.setActiveAuthBackend(backend)
         return backend
     }
@@ -104,6 +109,18 @@ final class AppDI: @unchecked Sendable {
             }
             return localFavorites
         }()
+        let recentStore = RecentChannelStore(ownerID: ownerID)
+        let filterStore = FilterPreferencesStore(ownerID: ownerID)
+        let preferencesSync: any UserPreferencesSyncing = {
+            if ownerID != nil {
+                return SupabaseUserPreferencesSync(
+                    accessTokenProvider: { [weak self] in
+                        await self?.currentAccessToken()
+                    }
+                )
+            }
+            return NoopUserPreferencesSync()
+        }()
         let vm = ChannelListViewModel(
             fetchChannels: fetchChannels,
             filterChannels: filterChannels,
@@ -111,7 +128,10 @@ final class AppDI: @unchecked Sendable {
             reachability: reachability,
             haptics: haptics,
             favorites: resolvedFavorites,
-            imageCache: imageCache
+            imageCache: imageCache,
+            recentStore: recentStore,
+            filterStore: filterStore,
+            preferencesSync: preferencesSync
         )
         if favorites == nil {
             cachedChannelListViewModel = vm
@@ -131,7 +151,10 @@ final class AppDI: @unchecked Sendable {
             fetchStreams: fetchStreams,
             reachability: reachability,
             haptics: haptics,
-            healthChecker: streamHealthChecker
+            healthChecker: streamHealthChecker,
+            onChannelPlayed: { [weak self] channelId in
+                self?.cachedChannelListViewModel?.recordRecentChannel(channelId)
+            }
         )
     }
 

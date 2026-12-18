@@ -90,6 +90,9 @@ extension StreamListViewModel {
                     self.isPreparingPlayback = false
                     self.isPresentingPlayer = true
                     self.haptics.notification(.success)
+                    if let channelId = self.lastChannelId {
+                        self.onChannelPlayed?(channelId)
+                    }
 
                 case .failed:
                     self.handlePlaybackFailure(

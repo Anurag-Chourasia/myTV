@@ -39,6 +39,7 @@ final class StreamListViewModel: ObservableObject {
     let haptics: HapticService
     let notificationCenter: NotificationCenter
     private let healthChecker: (any StreamHealthChecking)?
+    let onChannelPlayed: (@MainActor (String) -> Void)?
 
     // MARK: - Internal
     var cancellables = Set<AnyCancellable>()
@@ -63,13 +64,15 @@ final class StreamListViewModel: ObservableObject {
         reachability: ReachabilityService,
         haptics: HapticService,
         notificationCenter: NotificationCenter = .default,
-        healthChecker: (any StreamHealthChecking)? = nil
+        healthChecker: (any StreamHealthChecking)? = nil,
+        onChannelPlayed: (@MainActor (String) -> Void)? = nil
     ) {
         self.fetchStreams = fetchStreams
         self.reachability = reachability
         self.haptics = haptics
         self.notificationCenter = notificationCenter
         self.healthChecker = healthChecker
+        self.onChannelPlayed = onChannelPlayed
         observeReachability()
         observeSystemAudioAndLifecycle()
     }

@@ -55,9 +55,16 @@ final class ChannelListViewModel: ObservableObject {
     @Published var grouping: Grouping = .name
     @Published var sectionSort: SortOrder = .ascending
     @Published var channelSort: SortOrder = .ascending
-    @Published var selectedCountries: Set<String> = []
-    @Published var selectedCategories: Set<String> = []
-    @Published var hideUnavailableStreams = false
+    @Published var selectedCountries: Set<String> = [] {
+        didSet { persistAndSyncFilters() }
+    }
+    @Published var selectedCategories: Set<String> = [] {
+        didSet { persistAndSyncFilters() }
+    }
+    @Published var hideUnavailableStreams = false {
+        didSet { persistAndSyncFilters() }
+    }
+    @Published var recentChannelIDs: [String] = []
     @Published var favoriteChannelIDs: Set<String> = [] {
         didSet {
             if !isApplyingCloudSync {
@@ -77,6 +84,7 @@ final class ChannelListViewModel: ObservableObject {
     @AppStorage("sectionSort") var storedSectionSortRaw = SortOrder.ascending.rawValue
     @AppStorage("channelSort") var storedChannelSortRaw = SortOrder.ascending.rawValue
     @AppStorage("channelLayout") var storedLayoutRaw = ChannelLayout.list.rawValue
+    @AppStorage("appAppearance") var storedAppearanceRaw = "system"
 
     // MARK: - Dependencies
     private let fetchChannels: any FetchChannelsUseCase
@@ -86,6 +94,10 @@ final class ChannelListViewModel: ObservableObject {
     let haptics: HapticService
     private let favorites: any FavoriteChannelStoring
     let imageCache: ImageCache
+    private let recentStore: any RecentChannelStoring
+    private let filterStore: FilterPreferencesStore?
+    private let preferencesSync: any UserPreferencesSyncing
+    private var prefsPushTask: Task<Void, Never>?
 
     var cancellables = Set<AnyCancellable>()
 
@@ -97,7 +109,10 @@ final class ChannelListViewModel: ObservableObject {
         reachability: ReachabilityService,
         haptics: HapticService,
         favorites: any FavoriteChannelStoring = InMemoryFavoriteChannelStore(),
-        imageCache: ImageCache = DefaultImageCache.shared
+        imageCache: ImageCache = DefaultImageCache.shared,
+        recentStore: any RecentChannelStoring = InMemoryRecentChannelStore(),
+        filterStore: FilterPreferencesStore? = nil,
+        preferencesSync: any UserPreferencesSyncing = NoopUserPreferencesSync()
     ) {
         self.fetchChannels = fetchChannels
         self.filterChannels = filterChannels
@@ -106,7 +121,18 @@ final class ChannelListViewModel: ObservableObject {
         self.haptics = haptics
         self.favorites = favorites
         self.imageCache = imageCache
+        self.recentStore = recentStore
+        self.filterStore = filterStore
+        self.preferencesSync = preferencesSync
+        self.isApplyingCloudSync = true
         self.favoriteChannelIDs = favorites.load()
+        self.recentChannelIDs = recentStore.load()
+        if let savedFilters = filterStore?.load() {
+            self.selectedCountries = savedFilters.countries
+            self.selectedCategories = savedFilters.categories
+            self.hideUnavailableStreams = savedFilters.hideUnavailable
+        }
+        self.isApplyingCloudSync = false
 
         self.grouping = Grouping(rawValue: storedGroupingRaw) ?? .name
         self.sectionSort = SortOrder(rawValue: storedSectionSortRaw) ?? .ascending
@@ -120,7 +146,7 @@ final class ChannelListViewModel: ObservableObject {
 
     // MARK: - Load
     func load() async {
-        await syncCloudFavoritesIfNeeded()
+        await syncCloudState()
         guard channels.isEmpty else { return }
         state = .loading
         do {
@@ -133,6 +159,26 @@ final class ChannelListViewModel: ObservableObject {
         }
     }
 
+    var recentSectionTitle: String { String(localized: "Recently Watched") }
+
+    var recentChannels: [Channel] {
+        guard !recentChannelIDs.isEmpty, !channels.isEmpty else { return [] }
+        let byID = Dictionary(uniqueKeysWithValues: channels.map { ($0.id, $0) })
+        return recentChannelIDs.compactMap { byID[$0] }
+    }
+
+    func recordRecentChannel(_ channelID: String) {
+        let updated = RecentChannelStore.record(channelID, into: recentChannelIDs)
+        recentChannelIDs = updated
+        recentStore.save(updated)
+        schedulePreferencesPush()
+    }
+
+    func syncCloudState() async {
+        await syncCloudFavoritesIfNeeded()
+        await syncCloudPreferencesIfNeeded()
+    }
+
     func syncCloudFavoritesIfNeeded() async {
         guard let cloudStore = favorites as? any CloudSyncableFavoriteStoring else { return }
         let merged = await cloudStore.syncFromCloud()
@@ -141,6 +187,88 @@ final class ChannelListViewModel: ObservableObject {
             favoriteChannelIDs = merged
             isApplyingCloudSync = false
         }
+    }
+
+    func syncCloudPreferencesIfNeeded() async {
+        if let remote = await preferencesSync.pull() {
+            applyRemotePreferences(remote)
+        } else {
+            await preferencesSync.push(currentPreferencesSnapshot())
+        }
+    }
+
+    func schedulePreferencesPush() {
+        prefsPushTask?.cancel()
+        let snapshot = currentPreferencesSnapshot()
+        prefsPushTask = Task { [preferencesSync] in
+            await preferencesSync.push(snapshot)
+        }
+    }
+
+    private func persistAndSyncFilters() {
+        guard !isApplyingCloudSync else { return }
+        filterStore?.save(
+            countries: selectedCountries,
+            categories: selectedCategories,
+            hideUnavailable: hideUnavailableStreams
+        )
+        schedulePreferencesPush()
+    }
+
+    private func currentPreferencesSnapshot() -> UserPreferencesSnapshot {
+        UserPreferencesSnapshot(
+            recentChannelIds: recentChannelIDs,
+            grouping: storedGroupingRaw,
+            sectionSort: storedSectionSortRaw,
+            channelSort: storedChannelSortRaw,
+            layout: storedLayoutRaw,
+            appearance: storedAppearanceRaw,
+            selectedCountries: selectedCountries.sorted(),
+            selectedCategories: selectedCategories.sorted(),
+            hideUnavailableStreams: hideUnavailableStreams
+        )
+    }
+
+    private func applyRemotePreferences(_ remote: UserPreferencesSnapshot) {
+        isApplyingCloudSync = true
+        defer { isApplyingCloudSync = false }
+
+        if !remote.recentChannelIds.isEmpty {
+            var mergedRecents = recentChannelIDs
+            for id in remote.recentChannelIds.reversed() {
+                mergedRecents = RecentChannelStore.record(id, into: mergedRecents)
+            }
+            recentChannelIDs = mergedRecents
+            recentStore.save(mergedRecents)
+        }
+
+        if let g = Grouping(rawValue: remote.grouping), g != grouping {
+            grouping = g
+            storedGroupingRaw = g.rawValue
+        }
+        if let ss = SortOrder(rawValue: remote.sectionSort), ss != sectionSort {
+            sectionSort = ss
+            storedSectionSortRaw = ss.rawValue
+        }
+        if let cs = SortOrder(rawValue: remote.channelSort), cs != channelSort {
+            channelSort = cs
+            storedChannelSortRaw = cs.rawValue
+        }
+        if let l = ChannelLayout(rawValue: remote.layout), l != layout {
+            layout = l
+            storedLayoutRaw = l.rawValue
+        }
+        if storedAppearanceRaw != remote.appearance {
+            storedAppearanceRaw = remote.appearance
+        }
+        selectedCountries = Set(remote.selectedCountries)
+        selectedCategories = Set(remote.selectedCategories)
+        hideUnavailableStreams = remote.hideUnavailableStreams
+        filterStore?.save(
+            countries: selectedCountries,
+            categories: selectedCategories,
+            hideUnavailable: hideUnavailableStreams
+        )
     }
 
     func reload() async {

@@ -207,4 +207,72 @@ final class RoadmapFeaturesTests: XCTestCase {
         XCTAssertFalse(vm1.isPictureInPictureActive)
         XCTAssertNotNil(vm2.player)
     }
+
+    func testRecentChannelStoreCapsAtTenAndDeduplicates() {
+        var ids: [String] = []
+        for idx in 1...12 {
+            ids = RecentChannelStore.record("ch-\(idx)", into: ids)
+        }
+        XCTAssertEqual(ids.count, 10)
+        XCTAssertEqual(ids.first, "ch-12")
+        XCTAssertEqual(ids.last, "ch-3")
+
+        ids = RecentChannelStore.record("ch-5", into: ids)
+        XCTAssertEqual(ids.count, 10)
+        XCTAssertEqual(ids.first, "ch-5")
+        XCTAssertEqual(ids.filter { $0 == "ch-5" }.count, 1)
+    }
+
+    @MainActor
+    func testPreferencesAndRecentsSyncAcrossDevices() async {
+        let syncMock = MockPreferencesSync()
+        let repo = StubChannelRepository()
+        let deviceA = ChannelListViewModel(
+            fetchChannels: DefaultFetchChannelsUseCase(repository: repo),
+            reachability: ReachabilityServiceImpl(),
+            haptics: HapticServiceImpl(),
+            recentStore: InMemoryRecentChannelStore(),
+            preferencesSync: syncMock
+        )
+        deviceA.setGrouping(.country)
+        deviceA.setLayout(.grid)
+        deviceA.selectedCountries = ["IN", "US"]
+        deviceA.hideUnavailableStreams = true
+        deviceA.recordRecentChannel("ch-99")
+        try? await Task.sleep(nanoseconds: 100_000_000)
+
+        let deviceB = ChannelListViewModel(
+            fetchChannels: DefaultFetchChannelsUseCase(repository: repo),
+            reachability: ReachabilityServiceImpl(),
+            haptics: HapticServiceImpl(),
+            recentStore: InMemoryRecentChannelStore(),
+            preferencesSync: syncMock
+        )
+        await deviceB.syncCloudPreferencesIfNeeded()
+
+        XCTAssertEqual(deviceB.grouping, .country)
+        XCTAssertEqual(deviceB.layout, .grid)
+        XCTAssertEqual(deviceB.selectedCountries, Set(["IN", "US"]))
+        XCTAssertTrue(deviceB.hideUnavailableStreams)
+        XCTAssertEqual(deviceB.recentChannelIDs, ["ch-99"])
+    }
+}
+
+private actor MockPreferencesSync: UserPreferencesSyncing {
+    private var stored: UserPreferencesSnapshot?
+
+    func pull() async -> UserPreferencesSnapshot? {
+        stored
+    }
+
+    func push(_ snapshot: UserPreferencesSnapshot) async -> Bool {
+        stored = snapshot
+        return true
+    }
+}
+
+private struct StubChannelRepository: ChannelRepository {
+    func fetchChannels() async throws -> [Channel] { [] }
+    func fetchStreams(channelId: String) async throws -> [myTV.Stream] { [] }
+    func clearCache() {}
 }
