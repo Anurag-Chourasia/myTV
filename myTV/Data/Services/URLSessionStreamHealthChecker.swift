@@ -1,4 +1,3 @@
-internal import AVFoundation
 import Foundation
 
 actor URLSessionStreamHealthChecker: StreamHealthChecking {
@@ -48,12 +47,6 @@ actor URLSessionStreamHealthChecker: StreamHealthChecking {
         if let getStatus = await sendRequest(url: url, method: "GET"),
            (200..<400).contains(getStatus) {
             return classify(duration: getStart.duration(to: .now))
-        }
-
-        // Some IPTV CDNs reject generic URLSession probes but play cleanly in AVPlayer.
-        let assetStart = ContinuousClock.now
-        if (try? await AVURLAsset(url: url).load(.isPlayable)) == true {
-            return classify(duration: assetStart.duration(to: .now))
         }
 
         return .unreachable

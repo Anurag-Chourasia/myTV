@@ -27,6 +27,7 @@ extension StreamListViewModel {
         }
 
         teardown()
+        ActivePlaybackRegistry.shared.registerActive(self)
 
         sessionID = UUID()
         playbackQueue = allStreams

@@ -107,4 +107,30 @@ final class RoadmapFeaturesTests: XCTestCase {
         vm.setPictureInPictureActive(false)
         XCTAssertNil(vm.player)
     }
+
+    @MainActor
+    func testStartingNewChannelTearsDownPreviousActivePlayer() {
+        let s1 = [myTV.Stream(id: "s1", title: "Ch1", url: "https://example.com/1.m3u8", quality: "1080p")]
+        let s2 = [myTV.Stream(id: "s2", title: "Ch2", url: "https://example.com/2.m3u8", quality: "1080p")]
+        let vm1 = StreamListViewModel(
+            fetchStreams: StubFetchStreamsUseCase(streams: s1),
+            reachability: ReachabilityServiceImpl(),
+            haptics: HapticServiceImpl()
+        )
+        let vm2 = StreamListViewModel(
+            fetchStreams: StubFetchStreamsUseCase(streams: s2),
+            reachability: ReachabilityServiceImpl(),
+            haptics: HapticServiceImpl()
+        )
+
+        vm1.playWithFallback(startingFrom: s1[0], allStreams: s1)
+        vm1.setPictureInPictureActive(true)
+        vm1.dismissPlayer()
+        XCTAssertNotNil(vm1.player)
+
+        vm2.playWithFallback(startingFrom: s2[0], allStreams: s2)
+        XCTAssertNil(vm1.player)
+        XCTAssertFalse(vm1.isPictureInPictureActive)
+        XCTAssertNotNil(vm2.player)
+    }
 }
