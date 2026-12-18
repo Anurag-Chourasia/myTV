@@ -33,6 +33,30 @@ private actor MockFavoriteCloudSync: FavoriteCloudSyncing {
     }
 }
 
+private final class StubURLProtocol: URLProtocol, @unchecked Sendable {
+    nonisolated(unsafe) static var requestHandler: ((URLRequest) throws -> (HTTPURLResponse, Data))?
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        guard let handler = Self.requestHandler else {
+            client?.urlProtocol(self, didFailWithError: URLError(.unknown))
+            return
+        }
+        do {
+            let (response, data) = try handler(request)
+            client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocol(self, didLoad: data)
+            client?.urlProtocolDidFinishLoading(self)
+        } catch {
+            client?.urlProtocol(self, didFailWithError: error)
+        }
+    }
+
+    override func stopLoading() {}
+}
+
 final class RoadmapFeaturesTests: XCTestCase {
 
     func testStreamHealthStatusBadgeFormatting() {
@@ -79,6 +103,56 @@ final class RoadmapFeaturesTests: XCTestCase {
         XCTAssertEqual(local.load(), Set(["ch-local", "ch-remote"]))
         let pushed = await cloud.pushedBatches
         XCTAssertEqual(pushed.last, Set(["ch-local", "ch-remote"]))
+    }
+
+    func testTwoDeviceCloudFavoritesSync() async {
+        let sharedCloud = MockFavoriteCloudSync(remoteIDs: [])
+        let owner = UUID()
+        let deviceALocal = InMemoryFavoriteChannelStore(ids: ["ch-1", "ch-2"])
+        let deviceBLocal = InMemoryFavoriteChannelStore(ids: [])
+
+        let deviceA = CloudSyncedFavoriteChannelStore(local: deviceALocal, ownerID: owner, cloudSync: sharedCloud)
+        let deviceB = CloudSyncedFavoriteChannelStore(local: deviceBLocal, ownerID: owner, cloudSync: sharedCloud)
+
+        // Device A pushes existing local favorites on first launch
+        let afterA = await deviceA.syncFromCloud()
+        XCTAssertEqual(afterA, Set(["ch-1", "ch-2"]))
+
+        // Device B pulls Device A's favorites
+        let afterB = await deviceB.syncFromCloud()
+        XCTAssertEqual(afterB, Set(["ch-1", "ch-2"]))
+        XCTAssertEqual(deviceBLocal.load(), Set(["ch-1", "ch-2"]))
+
+        // Device A favorites a new channel; Device B receives it on next sync
+        deviceA.save(Set(["ch-1", "ch-2", "ch-3"]))
+        try? await Task.sleep(nanoseconds: 100_000_000)
+        let syncedB = await deviceB.syncFromCloud()
+        XCTAssertEqual(syncedB, Set(["ch-1", "ch-2", "ch-3"]))
+    }
+
+    func testURLSessionStreamHealthCheckerHeadFallbackAndFailure() async throws {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [StubURLProtocol.self]
+        let session = URLSession(configuration: config)
+        let checker = URLSessionStreamHealthChecker(session: session, cacheTTL: 0)
+
+        let okURL = try XCTUnwrap(URL(string: "https://iptv.example.com/live.m3u8"))
+        StubURLProtocol.requestHandler = { request in
+            let code = request.httpMethod == "HEAD" ? 403 : 200
+            let resp = try XCTUnwrap(HTTPURLResponse(url: okURL, statusCode: code, httpVersion: nil, headerFields: nil))
+            return (resp, Data())
+        }
+        let okStatus = await checker.checkHealth(for: okURL)
+        if case .healthy = okStatus { } else {
+            XCTFail("Expected .healthy after HEAD 403 -> GET 200 fallback, got \(okStatus)")
+        }
+
+        let deadURL = try XCTUnwrap(URL(string: "https://iptv.example.com/dead.m3u8"))
+        StubURLProtocol.requestHandler = { _ in
+            throw URLError(.cannotFindHost)
+        }
+        let deadStatus = await checker.checkHealth(for: deadURL)
+        XCTAssertEqual(deadStatus, .unreachable)
     }
 
     @MainActor
