@@ -51,34 +51,24 @@ struct StreamListRowsView: View {
         }
     }
 
-    private func badgePrefix(for status: StreamHealthStatus) -> String {
-        switch status {
-        case .healthy:
-            return "● "
-        case .degraded:
-            return "◐ "
-        case .unreachable:
-            return "○ "
-        case .checking, .unknown:
-            return ""
-        }
-    }
-
     @ViewBuilder
     private func healthBadge(for status: StreamHealthStatus, label: String) -> some View {
-        let text = Text(badgePrefix(for: status) + label)
+        let prefix: String = switch status {
+        case .healthy: "● "
+        case .degraded: "◐ "
+        case .unreachable: "○ "
+        case .checking, .unknown: ""
+        }
+        let text = Text(prefix + label)
             .font(\.caption2)
             .padding(.horizontal, \.eight)
             .padding(.vertical, \.four)
             .background(\.surface)
             .clipShape(Capsule())
         switch status {
-        case .healthy:
-            text.foregroundColor(\.action)
-        case .degraded, .checking, .unknown:
-            text.foregroundColor(\.secondary)
-        case .unreachable:
-            text.foregroundColor(\.primary)
+        case .healthy: text.foregroundColor(\.action)
+        case .degraded, .checking, .unknown: text.foregroundColor(\.secondary)
+        case .unreachable: text.foregroundColor(\.primary)
         }
     }
 }

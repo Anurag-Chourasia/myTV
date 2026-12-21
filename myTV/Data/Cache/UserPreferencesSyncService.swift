@@ -80,6 +80,18 @@ struct SupabaseUserPreferencesSync: UserPreferencesSyncing {
         self.accessTokenProvider = accessTokenProvider
     }
 
+    init(
+        session: URLSession,
+        baseURLString: String?,
+        apiKey: String?,
+        accessTokenProvider: (@Sendable () async -> String?)? = nil
+    ) {
+        self.session = session
+        self.baseURLString = baseURLString
+        self.apiKey = apiKey
+        self.accessTokenProvider = accessTokenProvider
+    }
+
     func pull() async -> UserPreferencesSnapshot? {
         guard let config = validConfig(),
               let bearer = await accessTokenProvider?(),

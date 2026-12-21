@@ -69,9 +69,17 @@ struct StreamPlayerView: UIViewControllerRepresentable {
             self.onRestoreFromPiP = onRestoreFromPiP
         }
 
-        func playerViewControllerWillStartPictureInPicture(_ playerViewController: AVPlayerViewController) {
+        func playerViewControllerDidStartPictureInPicture(_ playerViewController: AVPlayerViewController) {
             logger.log("Picture-in-Picture started.", level: .info)
             onPiPStateChanged?(true)
+        }
+
+        func playerViewController(
+            _ playerViewController: AVPlayerViewController,
+            failedToStartPictureInPictureWithError error: any Error
+        ) {
+            logger.log("Picture-in-Picture failed to start: \(error.localizedDescription)", level: .warning)
+            onPiPStateChanged?(false)
         }
 
         func playerViewControllerDidStopPictureInPicture(_ playerViewController: AVPlayerViewController) {

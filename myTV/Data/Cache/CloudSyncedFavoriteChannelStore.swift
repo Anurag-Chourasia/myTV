@@ -8,27 +8,31 @@ final class CloudSyncedFavoriteChannelStore: CloudSyncableFavoriteStoring, @unch
     private actor SyncCoordinator {
         private var uploadTask: Task<Void, Never>?
         private var hasPendingLocalChanges = false
-        private var mutationEpoch = 0
+        private var highestSeenRevision = 0
+        private var lastSyncedBaseline: Set<String>?
 
-        func markLocalMutation() -> Int {
-            mutationEpoch += 1
+        func recordLocalRevision(_ revision: Int) -> Bool {
+            guard revision > highestSeenRevision else { return false }
+            highestSeenRevision = revision
             hasPendingLocalChanges = true
-            return mutationEpoch
+            return true
         }
 
         func enqueuePush(
-            expectedEpoch: Int,
+            revision: Int,
             ids: Set<String>,
             ownerID: UUID,
             cloudSync: any FavoriteCloudSyncing
         ) {
+            guard recordLocalRevision(revision) else { return }
             let previous = uploadTask
             uploadTask = Task {
                 await previous?.value
-                guard self.mutationEpoch == expectedEpoch else { return }
+                guard self.highestSeenRevision == revision else { return }
                 let pushed = await cloudSync.push(ids, ownerID: ownerID)
-                if pushed, self.mutationEpoch == expectedEpoch {
+                if pushed, self.highestSeenRevision == revision {
                     self.hasPendingLocalChanges = false
+                    self.lastSyncedBaseline = ids
                 }
             }
         }
@@ -36,16 +40,18 @@ final class CloudSyncedFavoriteChannelStore: CloudSyncableFavoriteStoring, @unch
         func reconcile(
             local: any FavoriteChannelStoring,
             ownerID: UUID,
-            cloudSync: any FavoriteCloudSyncing
+            cloudSync: any FavoriteCloudSyncing,
+            currentRevision: @Sendable () -> Int
         ) async -> Set<String> {
             await uploadTask?.value
-            let startEpoch = mutationEpoch
+            let startRevision = max(highestSeenRevision, currentRevision())
             let localBeforePull = local.load()
 
             if hasPendingLocalChanges {
                 let pushed = await cloudSync.push(localBeforePull, ownerID: ownerID)
-                if pushed, mutationEpoch == startEpoch {
+                if pushed, currentRevision() == startRevision {
                     hasPendingLocalChanges = false
+                    lastSyncedBaseline = localBeforePull
                 }
                 return local.load()
             }
@@ -53,16 +59,29 @@ final class CloudSyncedFavoriteChannelStore: CloudSyncableFavoriteStoring, @unch
             guard let remoteIDs = await cloudSync.pull(ownerID: ownerID) else {
                 return local.load()
             }
-            // If the user mutated favorites while pull was in flight, keep local authoritative.
-            guard mutationEpoch == startEpoch else {
+            guard currentRevision() == startRevision else {
                 return local.load()
             }
-            let merged = localBeforePull.union(remoteIDs)
+
+            let merged: Set<String>
+            if let baseline = lastSyncedBaseline {
+                let locallyAdded = localBeforePull.subtracting(baseline)
+                let locallyRemoved = baseline.subtracting(localBeforePull)
+                merged = remoteIDs.union(locallyAdded).subtracting(locallyRemoved)
+            } else {
+                merged = localBeforePull.union(remoteIDs)
+            }
+
             if merged != localBeforePull {
                 local.save(merged)
             }
             if merged != remoteIDs {
-                _ = await cloudSync.push(merged, ownerID: ownerID)
+                let pushed = await cloudSync.push(merged, ownerID: ownerID)
+                if pushed {
+                    lastSyncedBaseline = merged
+                }
+            } else {
+                lastSyncedBaseline = merged
             }
             return merged
         }
@@ -72,6 +91,8 @@ final class CloudSyncedFavoriteChannelStore: CloudSyncableFavoriteStoring, @unch
     private let ownerID: UUID
     private let cloudSync: any FavoriteCloudSyncing
     private let coordinator = SyncCoordinator()
+    private let revisionLock = NSLock()
+    private var localRevision = 0
 
     init(
         local: any FavoriteChannelStoring,
@@ -83,16 +104,31 @@ final class CloudSyncedFavoriteChannelStore: CloudSyncableFavoriteStoring, @unch
         self.cloudSync = cloudSync
     }
 
+    private func nextRevision() -> Int {
+        revisionLock.lock()
+        localRevision += 1
+        let value = localRevision
+        revisionLock.unlock()
+        return value
+    }
+
+    private func currentRevision() -> Int {
+        revisionLock.lock()
+        let value = localRevision
+        revisionLock.unlock()
+        return value
+    }
+
     func load() -> Set<String> {
         local.load()
     }
 
     func save(_ ids: Set<String>) {
+        let revision = nextRevision()
         local.save(ids)
         Task { [coordinator, cloudSync, ownerID] in
-            let epoch = await coordinator.markLocalMutation()
             await coordinator.enqueuePush(
-                expectedEpoch: epoch,
+                revision: revision,
                 ids: ids,
                 ownerID: ownerID,
                 cloudSync: cloudSync
@@ -101,6 +137,11 @@ final class CloudSyncedFavoriteChannelStore: CloudSyncableFavoriteStoring, @unch
     }
 
     func syncFromCloud() async -> Set<String> {
-        await coordinator.reconcile(local: local, ownerID: ownerID, cloudSync: cloudSync)
+        await coordinator.reconcile(
+            local: local,
+            ownerID: ownerID,
+            cloudSync: cloudSync,
+            currentRevision: { [weak self] in self?.currentRevision() ?? 0 }
+        )
     }
 }

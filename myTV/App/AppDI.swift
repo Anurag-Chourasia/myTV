@@ -45,11 +45,15 @@ final class AppDI: @unchecked Sendable {
         backendLock.unlock()
     }
 
-    private func currentAccessToken() async -> String? {
+    private func currentAccessToken(for ownerID: UUID) async -> String? {
         backendLock.lock()
         let backend = activeAuthBackend
         backendLock.unlock()
-        return try? await backend?.currentSessionSnapshot()?.accessToken
+        guard let snapshot = try? await backend?.currentSessionSnapshot(),
+              snapshot.userID == ownerID else {
+            return nil
+        }
+        return snapshot.accessToken
     }
 
     private lazy var haptics: HapticService =
@@ -98,7 +102,7 @@ final class AppDI: @unchecked Sendable {
             if let ownerID {
                 let cloudSync = SupabaseFavoriteCloudSync(
                     accessTokenProvider: { [weak self] in
-                        await self?.currentAccessToken()
+                        await self?.currentAccessToken(for: ownerID)
                     }
                 )
                 return CloudSyncedFavoriteChannelStore(
@@ -112,10 +116,10 @@ final class AppDI: @unchecked Sendable {
         let recentStore = RecentChannelStore(ownerID: ownerID)
         let filterStore = FilterPreferencesStore(ownerID: ownerID)
         let preferencesSync: any UserPreferencesSyncing = {
-            if ownerID != nil {
+            if let ownerID {
                 return SupabaseUserPreferencesSync(
                     accessTokenProvider: { [weak self] in
-                        await self?.currentAccessToken()
+                        await self?.currentAccessToken(for: ownerID)
                     }
                 )
             }

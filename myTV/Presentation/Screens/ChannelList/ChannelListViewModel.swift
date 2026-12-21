@@ -98,6 +98,8 @@ final class ChannelListViewModel: ObservableObject {
     private let filterStore: FilterPreferencesStore?
     private let preferencesSync: any UserPreferencesSyncing
     private var prefsPushTask: Task<Void, Never>?
+    private var preferencesRevision = 0
+    private var hasUnsyncedPreferences = false
 
     var cancellables = Set<AnyCancellable>()
 
@@ -190,18 +192,37 @@ final class ChannelListViewModel: ObservableObject {
     }
 
     func syncCloudPreferencesIfNeeded() async {
+        await prefsPushTask?.value
+        let startRevision = preferencesRevision
+        if hasUnsyncedPreferences {
+            let pushed = await preferencesSync.push(currentPreferencesSnapshot())
+            if pushed, preferencesRevision == startRevision {
+                hasUnsyncedPreferences = false
+            }
+            return
+        }
         if let remote = await preferencesSync.pull() {
+            guard preferencesRevision == startRevision else { return }
             applyRemotePreferences(remote)
         } else {
-            await preferencesSync.push(currentPreferencesSnapshot())
+            let pushed = await preferencesSync.push(currentPreferencesSnapshot())
+            if pushed, preferencesRevision == startRevision {
+                hasUnsyncedPreferences = false
+            }
         }
     }
 
     func schedulePreferencesPush() {
+        preferencesRevision += 1
+        hasUnsyncedPreferences = true
+        let expectedRevision = preferencesRevision
         prefsPushTask?.cancel()
         let snapshot = currentPreferencesSnapshot()
-        prefsPushTask = Task { [preferencesSync] in
-            await preferencesSync.push(snapshot)
+        prefsPushTask = Task { [weak self, preferencesSync] in
+            let pushed = await preferencesSync.push(snapshot)
+            if pushed, let self, self.preferencesRevision == expectedRevision {
+                self.hasUnsyncedPreferences = false
+            }
         }
     }
 

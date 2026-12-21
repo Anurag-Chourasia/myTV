@@ -39,6 +39,18 @@ struct SupabaseFavoriteCloudSync: FavoriteCloudSyncing {
         self.accessTokenProvider = accessTokenProvider
     }
 
+    init(
+        session: URLSession,
+        baseURLString: String?,
+        apiKey: String?,
+        accessTokenProvider: (@Sendable () async -> String?)? = nil
+    ) {
+        self.session = session
+        self.baseURLString = baseURLString
+        self.apiKey = apiKey
+        self.accessTokenProvider = accessTokenProvider
+    }
+
     func pull(ownerID: UUID) async -> Set<String>? {
         guard let config = validConfig(),
               let bearer = await accessTokenProvider?(),

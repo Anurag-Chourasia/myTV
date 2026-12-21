@@ -188,9 +188,7 @@ extension StreamListViewModel {
 final class ActivePlaybackRegistry {
     static let shared = ActivePlaybackRegistry()
     private weak var activeViewModel: StreamListViewModel?
-
     private init() {}
-
     func registerActive(_ viewModel: StreamListViewModel) {
         if let previous = activeViewModel, previous !== viewModel {
             previous.isPictureInPictureActive = false

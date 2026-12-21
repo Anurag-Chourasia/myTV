@@ -256,6 +256,175 @@ final class RoadmapFeaturesTests: XCTestCase {
         XCTAssertTrue(deviceB.hideUnavailableStreams)
         XCTAssertEqual(deviceB.recentChannelIDs, ["ch-99"])
     }
+
+    func testFavoriteDeletionAfterBaselineDoesNotResurrect() async {
+        let owner = UUID()
+        let cloud = MockCloudFavoritesStore(initial: ["ch-1", "ch-2"])
+        let local = InMemoryFavoriteChannelStore()
+        let store = CloudSyncedFavoriteChannelStore(local: local, ownerID: owner, cloudSync: cloud)
+
+        let synced = await store.syncFromCloud()
+        XCTAssertEqual(synced, Set(["ch-1", "ch-2"]))
+
+        store.save(["ch-1"])
+        let afterDelete = await store.syncFromCloud()
+        XCTAssertEqual(afterDelete, Set(["ch-1"]))
+    }
+
+    @MainActor
+    func testPreferencesPullDoesNotOverwriteUnsyncedLocalEdit() async {
+        let failingSync = FailingPushPreferencesSync(
+            remote: UserPreferencesSnapshot(
+                recentChannelIds: ["old"],
+                grouping: ChannelGrouping.name.rawValue,
+                sectionSort: ChannelSortOrder.ascending.rawValue,
+                channelSort: ChannelSortOrder.ascending.rawValue,
+                layout: ChannelLayout.list.rawValue,
+                appearance: "light",
+                selectedCountries: ["GB"],
+                selectedCategories: [],
+                hideUnavailableStreams: false
+            )
+        )
+        let repo = StubChannelRepository()
+        let vm = ChannelListViewModel(
+            fetchChannels: DefaultFetchChannelsUseCase(repository: repo),
+            reachability: ReachabilityServiceImpl(),
+            haptics: HapticServiceImpl(),
+            recentStore: InMemoryRecentChannelStore(),
+            preferencesSync: failingSync
+        )
+        vm.selectedCountries = ["IN"]
+        await vm.syncCloudPreferencesIfNeeded()
+        XCTAssertEqual(vm.selectedCountries, Set(["IN"]))
+    }
+
+    func testFilterPreferencesStorePersistsPerOwner() {
+        let suiteName = "mytv.filter.prefs.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let ownerA = UUID()
+        let ownerB = UUID()
+        let storeA = FilterPreferencesStore(defaults: defaults, ownerID: ownerA)
+        let storeB = FilterPreferencesStore(defaults: defaults, ownerID: ownerB)
+
+        storeA.save(countries: ["IN"], categories: ["News"], hideUnavailable: true)
+        let loadedA = storeA.load()
+        let loadedB = storeB.load()
+        XCTAssertEqual(loadedA.countries, Set(["IN"]))
+        XCTAssertEqual(loadedA.categories, Set(["News"]))
+        XCTAssertTrue(loadedA.hideUnavailable)
+        XCTAssertTrue(loadedB.countries.isEmpty)
+        XCTAssertFalse(loadedB.hideUnavailable)
+    }
+
+    func testSupabaseFavoriteAndPreferencesSyncHTTPRoundTrip() async {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [SupabaseSyncStubURLProtocol.self]
+        let session = URLSession(configuration: config)
+
+        let favSync = SupabaseFavoriteCloudSync(
+            session: session,
+            baseURLString: "https://example.supabase.co/",
+            apiKey: "test-anon-key",
+            accessTokenProvider: { "jwt-token" }
+        )
+        let pushedFav = await favSync.push(["ch-1", "ch-2"], ownerID: UUID())
+        XCTAssertTrue(pushedFav)
+        let pulledFav = await favSync.pull(ownerID: UUID())
+        XCTAssertEqual(pulledFav, Set(["ch-1", "ch-2"]))
+
+        let prefSync = SupabaseUserPreferencesSync(
+            session: session,
+            baseURLString: "https://example.supabase.co/",
+            apiKey: "test-anon-key",
+            accessTokenProvider: { "jwt-token" }
+        )
+        let snapshot = UserPreferencesSnapshot(
+            recentChannelIds: ["ch-1"],
+            grouping: ChannelGrouping.name.rawValue,
+            sectionSort: ChannelSortOrder.ascending.rawValue,
+            channelSort: ChannelSortOrder.ascending.rawValue,
+            layout: ChannelLayout.grid.rawValue,
+            appearance: "dark",
+            selectedCountries: ["IN"],
+            selectedCategories: ["News"],
+            hideUnavailableStreams: true
+        )
+        let pushedPref = await prefSync.push(snapshot)
+        XCTAssertTrue(pushedPref)
+        let pulledPref = await prefSync.pull()
+        XCTAssertEqual(pulledPref, snapshot)
+
+        let missingConfig = SupabaseFavoriteCloudSync(
+            session: session,
+            baseURLString: "$(SUPABASE_URL)",
+            apiKey: "k",
+            accessTokenProvider: { "jwt" }
+        )
+        let nilPull = await missingConfig.pull(ownerID: UUID())
+        XCTAssertNil(nilPull)
+        let falsePush = await missingConfig.push(["a"], ownerID: UUID())
+        XCTAssertFalse(falsePush)
+    }
+}
+
+private final class SupabaseSyncStubURLProtocol: URLProtocol, @unchecked Sendable {
+    private static let lock = NSLock()
+    private static var storedMetadata: [String: Any] = [:]
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        guard let url = request.url else { return }
+        let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!
+        Self.lock.lock()
+        if request.httpMethod == "PUT" {
+            let bodyData = request.httpBody ?? request.httpBodyStream.map { stream -> Data in
+                stream.open()
+                defer { stream.close() }
+                var data = Data()
+                var buffer = [UInt8](repeating: 0, count: 4096)
+                while stream.hasBytesAvailable {
+                    let count = stream.read(&buffer, maxLength: buffer.count)
+                    if count > 0 { data.append(buffer, count: count) } else { break }
+                }
+                return data
+            }
+            if let bodyData,
+               let json = try? JSONSerialization.jsonObject(with: bodyData) as? [String: Any],
+               let meta = json["data"] as? [String: Any] {
+                for (key, value) in meta { Self.storedMetadata[key] = value }
+            }
+            Self.lock.unlock()
+            client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocol(self, didLoad: Data("{}".utf8))
+            client?.urlProtocolDidFinishLoading(self)
+            return
+        }
+        let body = (try? JSONSerialization.data(withJSONObject: ["user_metadata": Self.storedMetadata])) ?? Data()
+        Self.lock.unlock()
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: body)
+        client?.urlProtocolDidFinishLoading(self)
+    }
+
+    override func stopLoading() {}
+}
+
+private actor MockCloudFavoritesStore: FavoriteCloudSyncing {
+    private var stored: Set<String>
+    init(initial: Set<String>) { self.stored = initial }
+    func pull(ownerID: UUID) async -> Set<String>? { stored }
+    func push(_ ids: Set<String>, ownerID: UUID) async -> Bool { stored = ids; return true }
+}
+
+private actor FailingPushPreferencesSync: UserPreferencesSyncing {
+    private let remote: UserPreferencesSnapshot
+    init(remote: UserPreferencesSnapshot) { self.remote = remote }
+    func pull() async -> UserPreferencesSnapshot? { remote }
+    func push(_ snapshot: UserPreferencesSnapshot) async -> Bool { false }
 }
 
 private actor MockPreferencesSync: UserPreferencesSyncing {

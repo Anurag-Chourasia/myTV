@@ -53,7 +53,8 @@ xcrun xcodebuild test -project myTV.xcodeproj -scheme myTV \
     -only-testing:myTVTests/AboutViewModelTests \
     -only-testing:myTVTests/ComponentViewModelsTests \
     -only-testing:myTVTests/UserSettingsViewTests \
-    -only-testing:myTVTests/CrossAppSSORoutingTests
+    -only-testing:myTVTests/CrossAppSSORoutingTests \
+    -only-testing:myTVTests/RoadmapFeaturesTests
 
 python3 Scripts/check_coverage.py "$result" --governance
 
