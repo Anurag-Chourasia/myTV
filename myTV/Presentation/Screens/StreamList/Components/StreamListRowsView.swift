@@ -15,10 +15,7 @@ struct StreamListRowsView: View {
     var body: some View {
         List(viewModel.streams) { stream in
             Button {
-                viewModel.playWithFallback(
-                    startingFrom: stream,
-                    allStreams: viewModel.streams
-                )
+                viewModel.playWithFallback(startingFrom: stream, allStreams: viewModel.streams)
             } label: {
                 HStack(spacing: \.eight) {
                     VStack(alignment: .leading, spacing: \.four) {
@@ -46,9 +43,7 @@ struct StreamListRowsView: View {
         }
         .scrollContentBackground(.hidden)
         .background(\.background)
-        .refreshable {
-            await viewModel.reload(channelId: channelId)
-        }
+        .refreshable { await viewModel.reload(channelId: channelId) }
     }
 
     @ViewBuilder

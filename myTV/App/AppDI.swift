@@ -17,43 +17,18 @@ final class AppDI: @unchecked Sendable {
 
     static let shared = AppDI()
 
-    private let rawAuthBackendFactory: AuthBackendFactory
-    private let backendLock = NSLock()
-    private var activeAuthBackend: (any AuthBackend)?
+    let rawAuthBackendFactory: AuthBackendFactory
+    let backendLock = NSLock()
+    var activeAuthBackend: (any AuthBackend)?
 
     lazy var authBackendFactory: AuthBackendFactory = { [weak self] config in
-        guard let self else { return SupabaseBackendFactory.make(configuration: config) }
-        let rawBackend = self.rawAuthBackendFactory(config)
-        #if targetEnvironment(macCatalyst)
-        let backend: any AuthBackend = MacCatalystOAuthAuthBackend(inner: rawBackend)
-        #else
-        let backend = rawBackend
-        #endif
-        self.setActiveAuthBackend(backend)
-        return backend
+        self?.resolveAuthBackend(config) ?? SupabaseBackendFactory.make(configuration: config)
     }
 
     init(
         authBackendFactory: @escaping AuthBackendFactory = SupabaseBackendFactory.make
     ) {
         self.rawAuthBackendFactory = authBackendFactory
-    }
-
-    private func setActiveAuthBackend(_ backend: any AuthBackend) {
-        backendLock.lock()
-        activeAuthBackend = backend
-        backendLock.unlock()
-    }
-
-    private func currentAccessToken(for ownerID: UUID) async -> String? {
-        backendLock.lock()
-        let backend = activeAuthBackend
-        backendLock.unlock()
-        guard let snapshot = try? await backend?.currentSessionSnapshot(),
-              snapshot.userID == ownerID else {
-            return nil
-        }
-        return snapshot.accessToken
     }
 
     private lazy var haptics: HapticService =
@@ -97,34 +72,10 @@ final class AppDI: @unchecked Sendable {
         let fetchChannels = DefaultFetchChannelsUseCase(repository: repository)
         let filterChannels = DefaultFilterChannelsUseCase()
         let manageCache = DefaultManageChannelCacheUseCase(repository: repository)
-        let localFavorites = FavoriteChannelStore(ownerID: ownerID)
-        let resolvedFavorites: any FavoriteChannelStoring = favorites ?? {
-            if let ownerID {
-                let cloudSync = SupabaseFavoriteCloudSync(
-                    accessTokenProvider: { [weak self] in
-                        await self?.currentAccessToken(for: ownerID)
-                    }
-                )
-                return CloudSyncedFavoriteChannelStore(
-                    local: localFavorites,
-                    ownerID: ownerID,
-                    cloudSync: cloudSync
-                )
-            }
-            return localFavorites
-        }()
+        let resolvedFavorites = favorites ?? makeFavoritesStore(ownerID: ownerID)
         let recentStore = RecentChannelStore(ownerID: ownerID)
         let filterStore = FilterPreferencesStore(ownerID: ownerID)
-        let preferencesSync: any UserPreferencesSyncing = {
-            if let ownerID {
-                return SupabaseUserPreferencesSync(
-                    accessTokenProvider: { [weak self] in
-                        await self?.currentAccessToken(for: ownerID)
-                    }
-                )
-            }
-            return NoopUserPreferencesSync()
-        }()
+        let preferencesSync = makePreferencesSync(ownerID: ownerID)
         let vm = ChannelListViewModel(
             fetchChannels: fetchChannels,
             filterChannels: filterChannels,
@@ -178,31 +129,11 @@ final class AppDI: @unchecked Sendable {
         )
     }
 
-    func getHaptics() -> HapticService {
-        haptics
-    }
-
-    func getImageCache() -> ImageCache {
-        imageCache
-    }
-
-    func getImageDataLoader() -> any ImageDataLoading {
-        imageDataLoader
-    }
-
-    func getClock() -> any AppClock {
-        clock
-    }
-
-    func getMainQueue() -> any MainQueueDispatching {
-        mainQueue
-    }
-
-    func getLogger() -> any AppLogger {
-        logger
-    }
-
-    func getByteFormatter() -> any ByteCountFormatting {
-        byteFormatter
-    }
+    func getHaptics() -> HapticService { haptics }
+    func getImageCache() -> ImageCache { imageCache }
+    func getImageDataLoader() -> any ImageDataLoading { imageDataLoader }
+    func getClock() -> any AppClock { clock }
+    func getMainQueue() -> any MainQueueDispatching { mainQueue }
+    func getLogger() -> any AppLogger { logger }
+    func getByteFormatter() -> any ByteCountFormatting { byteFormatter }
 }
