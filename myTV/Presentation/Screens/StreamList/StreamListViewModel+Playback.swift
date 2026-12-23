@@ -27,6 +27,7 @@ extension StreamListViewModel {
         }
 
         teardown()
+        ActivePlaybackRegistry.shared.registerActive(self)
 
         sessionID = UUID()
         playbackQueue = allStreams
@@ -71,6 +72,8 @@ extension StreamListViewModel {
 
         let item = AVPlayerItem(url: url)
         let player = AVPlayer(playerItem: item)
+        player.allowsExternalPlayback = true
+        player.audiovisualBackgroundPlaybackPolicy = .continuesIfPossible
         self.player = player
         self.playbackError = nil
 
@@ -87,6 +90,9 @@ extension StreamListViewModel {
                     self.isPreparingPlayback = false
                     self.isPresentingPlayer = true
                     self.haptics.notification(.success)
+                    if let channelId = self.lastChannelId {
+                        self.onChannelPlayed?(channelId)
+                    }
 
                 case .failed:
                     self.handlePlaybackFailure(
