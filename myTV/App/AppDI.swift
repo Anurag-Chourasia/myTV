@@ -13,16 +13,22 @@ import AuthKit
 import AuthKitUI
 import AuthKitSupabase
 
-final class AppDI {
+final class AppDI: @unchecked Sendable {
 
     static let shared = AppDI()
 
-    let authBackendFactory: AuthBackendFactory
+    let rawAuthBackendFactory: AuthBackendFactory
+    let backendLock = NSLock()
+    var activeAuthBackend: (any AuthBackend)?
+
+    lazy var authBackendFactory: AuthBackendFactory = { [weak self] config in
+        self?.resolveAuthBackend(config) ?? SupabaseBackendFactory.make(configuration: config)
+    }
 
     init(
         authBackendFactory: @escaping AuthBackendFactory = SupabaseBackendFactory.make
     ) {
-        self.authBackendFactory = authBackendFactory
+        self.rawAuthBackendFactory = authBackendFactory
     }
 
     private lazy var haptics: HapticService =
@@ -35,6 +41,7 @@ final class AppDI {
     private lazy var mainQueue: any MainQueueDispatching = MainQueueDispatcher()
     private lazy var logger: any AppLogger = UnifiedLogger(subsystem: "com.mytv.app", category: "lifecycle")
     private lazy var byteFormatter: any ByteCountFormatting = ByteCountFormatterFactory.make()
+    private lazy var streamHealthChecker: any StreamHealthChecking = URLSessionStreamHealthChecker()
 
     func makeChannelRepository() -> any ChannelRepository {
         #if DEBUG
@@ -65,7 +72,10 @@ final class AppDI {
         let fetchChannels = DefaultFetchChannelsUseCase(repository: repository)
         let filterChannels = DefaultFilterChannelsUseCase()
         let manageCache = DefaultManageChannelCacheUseCase(repository: repository)
-        let resolvedFavorites = favorites ?? FavoriteChannelStore(ownerID: ownerID)
+        let resolvedFavorites = favorites ?? makeFavoritesStore(ownerID: ownerID)
+        let recentStore = RecentChannelStore(ownerID: ownerID)
+        let filterStore = FilterPreferencesStore(ownerID: ownerID)
+        let preferencesSync = makePreferencesSync(ownerID: ownerID)
         let vm = ChannelListViewModel(
             fetchChannels: fetchChannels,
             filterChannels: filterChannels,
@@ -73,7 +83,10 @@ final class AppDI {
             reachability: reachability,
             haptics: haptics,
             favorites: resolvedFavorites,
-            imageCache: imageCache
+            imageCache: imageCache,
+            recentStore: recentStore,
+            filterStore: filterStore,
+            preferencesSync: preferencesSync
         )
         if favorites == nil {
             cachedChannelListViewModel = vm
@@ -92,7 +105,11 @@ final class AppDI {
         return StreamListViewModel(
             fetchStreams: fetchStreams,
             reachability: reachability,
-            haptics: haptics
+            haptics: haptics,
+            healthChecker: streamHealthChecker,
+            onChannelPlayed: { [weak self] channelId in
+                self?.cachedChannelListViewModel?.recordRecentChannel(channelId)
+            }
         )
     }
 
@@ -112,31 +129,11 @@ final class AppDI {
         )
     }
 
-    func getHaptics() -> HapticService {
-        haptics
-    }
-
-    func getImageCache() -> ImageCache {
-        imageCache
-    }
-
-    func getImageDataLoader() -> any ImageDataLoading {
-        imageDataLoader
-    }
-
-    func getClock() -> any AppClock {
-        clock
-    }
-
-    func getMainQueue() -> any MainQueueDispatching {
-        mainQueue
-    }
-
-    func getLogger() -> any AppLogger {
-        logger
-    }
-
-    func getByteFormatter() -> any ByteCountFormatting {
-        byteFormatter
-    }
+    func getHaptics() -> HapticService { haptics }
+    func getImageCache() -> ImageCache { imageCache }
+    func getImageDataLoader() -> any ImageDataLoading { imageDataLoader }
+    func getClock() -> any AppClock { clock }
+    func getMainQueue() -> any MainQueueDispatching { mainQueue }
+    func getLogger() -> any AppLogger { logger }
+    func getByteFormatter() -> any ByteCountFormatting { byteFormatter }
 }

@@ -25,6 +25,14 @@ struct ChannelListResultsView: View {
     private var channelList: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: LayoutPreset.compact.itemSpacing) {
+                if !viewModel.recentChannels.isEmpty,
+                   viewModel.channelScope == .all,
+                   viewModel.debouncedSearchText.isEmpty {
+                    RecentlyWatchedCarouselView(
+                        title: viewModel.recentSectionTitle,
+                        channels: viewModel.recentChannels
+                    )
+                }
                 ForEach(viewModel.groupedResult, id: \.0) { section, channels in
                     ChannelSectionHeader(title: viewModel.sectionTitle(for: section))
                     ForEach(channels) { channel in
@@ -41,6 +49,9 @@ struct ChannelListResultsView: View {
                 }
             }
             .padding(.all, LayoutPreset.compact.screenInset)
+        }
+        .refreshable {
+            await viewModel.reload()
         }
     }
 }

@@ -16,6 +16,14 @@ struct ChannelListGridView: View {
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading) {
+                if !viewModel.recentChannels.isEmpty,
+                   viewModel.channelScope == .all,
+                   viewModel.debouncedSearchText.isEmpty {
+                    RecentlyWatchedCarouselView(
+                        title: viewModel.recentSectionTitle,
+                        channels: viewModel.recentChannels
+                    )
+                }
                 ForEach(viewModel.groupedResult, id: \.0) { section, channels in
                     ChannelSectionHeader(title: viewModel.sectionTitle(for: section))
                     LazyVGrid(
@@ -36,6 +44,9 @@ struct ChannelListGridView: View {
                 }
             }
             .padding(.all, LayoutPreset.compact.screenInset)
+        }
+        .refreshable {
+            await viewModel.reload()
         }
     }
 

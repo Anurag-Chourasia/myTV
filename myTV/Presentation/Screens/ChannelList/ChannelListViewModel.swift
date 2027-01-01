@@ -55,12 +55,24 @@ final class ChannelListViewModel: ObservableObject {
     @Published var grouping: Grouping = .name
     @Published var sectionSort: SortOrder = .ascending
     @Published var channelSort: SortOrder = .ascending
-    @Published var selectedCountries: Set<String> = []
-    @Published var selectedCategories: Set<String> = []
-    @Published var hideUnavailableStreams = false
-    @Published var favoriteChannelIDs: Set<String> = [] {
-        didSet { favorites.save(favoriteChannelIDs) }
+    @Published var selectedCountries: Set<String> = [] {
+        didSet { persistAndSyncFilters() }
     }
+    @Published var selectedCategories: Set<String> = [] {
+        didSet { persistAndSyncFilters() }
+    }
+    @Published var hideUnavailableStreams = false {
+        didSet { persistAndSyncFilters() }
+    }
+    @Published var recentChannelIDs: [String] = []
+    @Published var favoriteChannelIDs: Set<String> = [] {
+        didSet {
+            if !isApplyingCloudSync {
+                favorites.save(favoriteChannelIDs)
+            }
+        }
+    }
+    var isApplyingCloudSync = false
     @Published var showOfflineBanner = false
     @Published var showAlertDialog = false
     @Published var pendingAction: ToolbarAction?
@@ -72,6 +84,7 @@ final class ChannelListViewModel: ObservableObject {
     @AppStorage("sectionSort") var storedSectionSortRaw = SortOrder.ascending.rawValue
     @AppStorage("channelSort") var storedChannelSortRaw = SortOrder.ascending.rawValue
     @AppStorage("channelLayout") var storedLayoutRaw = ChannelLayout.list.rawValue
+    @AppStorage("appAppearance") var storedAppearanceRaw = "system"
 
     // MARK: - Dependencies
     private let fetchChannels: any FetchChannelsUseCase
@@ -79,8 +92,14 @@ final class ChannelListViewModel: ObservableObject {
     let manageCache: (any ManageChannelCacheUseCase)?
     let reachability: ReachabilityService
     let haptics: HapticService
-    private let favorites: any FavoriteChannelStoring
+    let favorites: any FavoriteChannelStoring
     let imageCache: ImageCache
+    let recentStore: any RecentChannelStoring
+    let filterStore: FilterPreferencesStore?
+    let preferencesSync: any UserPreferencesSyncing
+    var prefsPushTask: Task<Void, Never>?
+    var preferencesRevision = 0
+    var hasUnsyncedPreferences = false
 
     var cancellables = Set<AnyCancellable>()
 
@@ -92,7 +111,10 @@ final class ChannelListViewModel: ObservableObject {
         reachability: ReachabilityService,
         haptics: HapticService,
         favorites: any FavoriteChannelStoring = InMemoryFavoriteChannelStore(),
-        imageCache: ImageCache = DefaultImageCache.shared
+        imageCache: ImageCache = DefaultImageCache.shared,
+        recentStore: any RecentChannelStoring = InMemoryRecentChannelStore(),
+        filterStore: FilterPreferencesStore? = nil,
+        preferencesSync: any UserPreferencesSyncing = NoopUserPreferencesSync()
     ) {
         self.fetchChannels = fetchChannels
         self.filterChannels = filterChannels
@@ -101,7 +123,18 @@ final class ChannelListViewModel: ObservableObject {
         self.haptics = haptics
         self.favorites = favorites
         self.imageCache = imageCache
+        self.recentStore = recentStore
+        self.filterStore = filterStore
+        self.preferencesSync = preferencesSync
+        self.isApplyingCloudSync = true
         self.favoriteChannelIDs = favorites.load()
+        self.recentChannelIDs = recentStore.load()
+        if let savedFilters = filterStore?.load() {
+            self.selectedCountries = savedFilters.countries
+            self.selectedCategories = savedFilters.categories
+            self.hideUnavailableStreams = savedFilters.hideUnavailable
+        }
+        self.isApplyingCloudSync = false
 
         self.grouping = Grouping(rawValue: storedGroupingRaw) ?? .name
         self.sectionSort = SortOrder(rawValue: storedSectionSortRaw) ?? .ascending
@@ -115,6 +148,7 @@ final class ChannelListViewModel: ObservableObject {
 
     // MARK: - Load
     func load() async {
+        await syncCloudState()
         guard channels.isEmpty else { return }
         state = .loading
         do {
@@ -127,43 +161,16 @@ final class ChannelListViewModel: ObservableObject {
         }
     }
 
+    var recentSectionTitle: String { String(localized: "Recently Watched") }
+
+    var recentChannels: [Channel] {
+        guard !recentChannelIDs.isEmpty, !channels.isEmpty else { return [] }
+        let byID = Dictionary(uniqueKeysWithValues: channels.map { ($0.id, $0) })
+        return recentChannelIDs.compactMap { byID[$0] }
+    }
+
     func reload() async {
         channels = []
         await load()
-    }
-
-    private func observeReachability() {
-        showOfflineBanner = !reachability.isOnline
-        reachability.isOnlinePublisher
-            .receive(on: RunLoop.main)
-            .sink { [weak self] online in
-                self?.showOfflineBanner = !online
-            }
-            .store(in: &cancellables)
-    }
-
-    private func setupDebouncedSearch() {
-        $searchText
-            .debounce(for: .milliseconds(200), scheduler: RunLoop.main)
-            .removeDuplicates()
-            .assign(to: &$debouncedSearchText)
-    }
-
-    private func setupFilteringPipeline() {
-        let base = Publishers.CombineLatest4($channels, $debouncedSearchText, $selectedCountries, $selectedCategories)
-        let extras = Publishers.CombineLatest4($grouping, $favoriteChannelIDs, $channelScope, $hideUnavailableStreams)
-        let sorting = Publishers.CombineLatest($sectionSort, $channelSort)
-        let filter = filterChannels
-
-        Publishers.CombineLatest3(base, extras, sorting)
-            .map { base, extras, sorting in
-                filter.execute(
-                    channels: base.0, query: base.1, categories: base.3,
-                    countries: base.2, scope: extras.2, favorites: extras.1,
-                    hideUnavailableStreams: extras.3, grouping: extras.0,
-                    sectionSort: sorting.0, channelSort: sorting.1
-                )
-            }
-            .assign(to: &$groupedResult)
     }
 }

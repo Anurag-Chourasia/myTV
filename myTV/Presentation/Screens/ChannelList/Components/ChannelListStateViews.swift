@@ -48,11 +48,19 @@ struct ChannelListEmptyStateView: View {
 struct ChannelListFilteredEmptyView: View {
     let title: String
     let message: String
+    var onRefresh: (() async -> Void)?
 
     var body: some View {
-        EmptyStateMessageView(symbol: \.magnifyingglass, title: title, message: message)
-            .padding(.all, \.sixteen)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .accessibilityElement(children: .combine)
+        GeometryReader { proxy in
+            ScrollView {
+                EmptyStateMessageView(symbol: \.magnifyingglass, title: title, message: message)
+                    .padding(.all, \.sixteen)
+                    .frame(maxWidth: .infinity, minHeight: proxy.size.height)
+                    .accessibilityElement(children: .combine)
+            }
+            .refreshable {
+                await onRefresh?()
+            }
+        }
     }
 }

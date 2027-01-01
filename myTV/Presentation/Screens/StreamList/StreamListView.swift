@@ -52,7 +52,15 @@ struct StreamListView: View {
         ) {
             if let player = viewModel.player {
                 NavigationStack {
-                    StreamPlayerView(player: player)
+                    StreamPlayerView(
+                        player: player,
+                        onPiPStateChanged: { active in
+                            viewModel.setPictureInPictureActive(active)
+                        },
+                        onRestoreFromPiP: {
+                            viewModel.restoreFromPictureInPicture()
+                        }
+                    )
                         .ignoresSafeArea(edges: .bottom)
                         .navigationTitle(channelName)
                         .navigationBarTitleDisplayMode(.inline)

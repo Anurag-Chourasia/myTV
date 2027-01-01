@@ -14,6 +14,7 @@ with tempfile.TemporaryDirectory(prefix='mytv-playback-') as temp:
         'Domain/Entities/Stream.swift', 'Domain/Entities/Channel.swift',
         'Domain/UseCases/FetchStreamsForChannelUseCase.swift',
         'Domain/Repositories/ChannelRepository.swift',
+        'Domain/Repositories/StreamHealthChecking.swift',
         'Domain/Services/ReachabilityService.swift', 'Domain/Services/Haptic/HapticService.swift'
     ]:
         original = root / 'myTV' / relative

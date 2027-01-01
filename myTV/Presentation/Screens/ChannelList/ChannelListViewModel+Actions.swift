@@ -47,12 +47,18 @@ extension ChannelListViewModel {
         self.grouping = grouping
         storedGroupingRaw = grouping.rawValue
         haptics.selection()
+        schedulePreferencesPush()
     }
 
     func setScope(_ scope: ChannelScope) {
         guard channelScope != scope else { return }
         channelScope = scope
         haptics.selection()
+        if scope == .favorites {
+            Task { [weak self] in
+                await self?.syncCloudState()
+            }
+        }
     }
 
     func setSectionSort(_ sortOrder: SortOrder) {
@@ -60,6 +66,7 @@ extension ChannelListViewModel {
         sectionSort = sortOrder
         storedSectionSortRaw = sortOrder.rawValue
         haptics.selection()
+        schedulePreferencesPush()
     }
 
     func setChannelSort(_ sortOrder: SortOrder) {
@@ -67,6 +74,7 @@ extension ChannelListViewModel {
         channelSort = sortOrder
         storedChannelSortRaw = sortOrder.rawValue
         haptics.selection()
+        schedulePreferencesPush()
     }
 
     func setLayout(_ layout: ChannelLayout) {
@@ -74,6 +82,7 @@ extension ChannelListViewModel {
         self.layout = layout
         storedLayoutRaw = layout.rawValue
         haptics.selection()
+        schedulePreferencesPush()
     }
 
     func syncLayoutFromStorage() {

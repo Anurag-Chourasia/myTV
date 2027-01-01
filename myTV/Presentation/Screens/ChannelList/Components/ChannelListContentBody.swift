@@ -44,7 +44,11 @@ struct ChannelListContentBody: View {
             )
         case .loaded:
             if viewModel.isFilteredEmpty {
-                ChannelListFilteredEmptyView(title: viewModel.noResultsTitle, message: viewModel.noResultsMessage)
+                ChannelListFilteredEmptyView(
+                    title: viewModel.noResultsTitle,
+                    message: viewModel.noResultsMessage,
+                    onRefresh: { await viewModel.reload() }
+                )
             } else {
                 ChannelListResultsView(viewModel: viewModel)
             }
